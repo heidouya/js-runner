@@ -329,6 +329,20 @@
       color:#208838;
       border-color:#ccc;
     }
+    /* 报错行用红色，和正常输出区分开 */
+    #console .console-error {
+      color:#f87171;
+    }
+    body.light-mode #console .console-error {
+      color:#dc2626;
+    }
+    /* [提示] 这类警示用黄色，别和正常的绿色混在一起 */
+    #console .console-warn {
+      color:#fbbf24;
+    }
+    body.light-mode #console .console-warn {
+      color:#b45309;
+    }
     /* ===== 移动端适配：只在窄屏生效，桌面布局不受影响 ===== */
     @media (max-width: 768px) {
       .container {
