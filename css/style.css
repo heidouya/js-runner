@@ -313,6 +313,8 @@
     }
     #cm-editor {
       flex: 1;
+      /* 兜底：无论拖多远，编辑区都不会被压到看不见 */
+      min-height: 160px;
       border: 1px solid #333;
       border-radius: 8px;
       overflow: hidden;
@@ -330,9 +332,60 @@
       font-size:16px;
     }
     .console-wrap {
+      position: relative;
       height: 200px;
       display: flex;
       flex-direction: column;
+      /* 负 margin 抵掉一部分 gap：和编辑器的间距从 12px 收到 8px */
+      margin-top: -4px;
+      /* 拖动改高度靠 JS 写内联 height，这里只给默认值 */
+    }
+    /* 拖拽条铺满编辑器和控制台之间的空隙，平时什么都不显示，鼠标进来才浮出线 */
+    .console-resizer {
+      position: absolute;
+      top: -8px;
+      left: 0;
+      right: 0;
+      height: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: row-resize;
+      touch-action: none;
+      z-index: 6;
+    }
+    /* 整条横贯的细线，和编辑区/控制台同宽；平时 opacity 0，hover 或拖动时才浮现 */
+    .resizer-line {
+      width: 100%;
+      height: 2px;
+      border-radius: 2px;
+      background: #7a7a7a;
+      opacity: 0;
+      transition: opacity 0.15s, background 0.15s;
+    }
+    .console-resizer:hover .resizer-line {
+      opacity: 1;
+    }
+    .console-resizer.dragging .resizer-line {
+      opacity: 1;
+      background: #4ade80;
+    }
+    body.light-mode .resizer-line {
+      background: #9a9a9a;
+    }
+    body.light-mode .console-resizer.dragging .resizer-line {
+      background: #16a34a;
+    }
+    /* 触摸设备没有 hover，把手得常显一点，否则永远看不见 */
+    @media (hover: none) {
+      .resizer-line {
+        opacity: 0.55;
+      }
+    }
+    /* 拖动期间别选中文字、光标也别在离开条子后变回箭头 */
+    body.resizing-console {
+      user-select: none;
+      cursor: row-resize;
     }
     .console-title-bar {
       display: flex;
@@ -413,6 +466,10 @@
       }
       .console-wrap {
         height: 150px;
+        margin-top: 0; /* 窄屏本来 gap 就小到 8px，不用再收 */
+      }
+      #cm-editor {
+        min-height: 120px;
       }
       #console {
         padding: 8px 10px;

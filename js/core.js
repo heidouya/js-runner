@@ -12,6 +12,11 @@
   JR.EDITOR_FONT_KEY = "js_runner_editor_font";
   JR.CONSOLE_FONT_KEY = "js_runner_console_font";
   JR.LOOP_GUARD_KEY = "js_runner_loop_guard";
+  JR.CONSOLE_HEIGHT_KEY = "js_runner_console_height";
+
+  // 控制台高度：默认 200px，可拖动调节，80px 以下就看不见几行了
+  JR.CONSOLE_HEIGHT_DEF = 200;
+  JR.CONSOLE_HEIGHT_MIN = 80;
 
   // 死循环保护：同一行循环累计执行超过 1 秒，判定为死循环并指出行号
   JR.LOOP_GUARD_MS = 1000;

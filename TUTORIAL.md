@@ -2109,6 +2109,53 @@ Unblock-File -LiteralPath "C:\path\to\file.js"
 
 这类问题值得记住：**用户描述的「代码有问题」，有一半时候问题在路上，不在代码里。**
 
+### 13.6 拖动改控制台高度
+
+控制台固定 200px 看着还行，但看长日志就不够用。想让它能拖，第一反应是 CSS 的 `resize: vertical`——这个属性只对能滚动的盒子有效，给 `.console-wrap` 加上以后右下角会多出浏览器自带的斜纹手柄，位置、颜色、大小都不受控，和这套自定义主题放一起很违和。所以自己实现。
+
+**拖拽条不吃布局**。编辑器和控制台之间本来有 12px 空隙（`.container` 的 `gap`），觉得还宽，就给 `.console-wrap` 加 `margin-top: -4px` 吃掉一半，实际间距变成 8px。条子绝对定位塞进这个 8px 空隙里，既不占高度，也不会改变原有布局：
+
+```css
+.console-wrap { position: relative; margin-top: -4px; }
+.console-resizer {
+  position: absolute;
+  top: -8px; left: 0; right: 0; height: 8px;
+  cursor: row-resize;
+  touch-action: none;   /* 触屏上别让拖动变成滚页面 */
+}
+```
+
+真正改高度的是 `.console-wrap` 的 `height`，编辑器那边 `flex: 1` 会自动让位，不用管。
+
+**用 Pointer Events 而不是 mousedown**。`pointerdown / pointermove / pointerup` 一套代码同时覆盖鼠标和触摸，配合 `setPointerCapture(e.pointerId)` 之后，鼠标即使拖出条子范围，事件仍然回到这个元素上，不用在 `document` 上挂一堆监听。
+
+**最大高度是这里最大的坑**。最直觉的写法是「视口高度减去控制台当前的 `top`」，但 `top` 会随着拖动一直在变——往上拖，`top` 变小，算出来的上限也跟着变大；越拖越乱。改成拿两个**不动的端点**算：控制台的底边固定在容器底部，编辑区的顶边也固定（padding + 工具栏 + 上方 gap），上限就是两者相减再减掉编辑区最小高度：
+
+```js
+var editorTop = container.getBoundingClientRect().top + padTop + header.offsetHeight + gap;
+var wrapBottom = wrap.getBoundingClientRect().bottom;
+return Math.max(80, wrapBottom - editorTop - 160);
+```
+
+同时在 CSS 给 `#cm-editor` 写 `min-height: 160px` 兜底。JS 的估算和真实布局总有几像素出入（负 margin、边框这类细节都可能漏算），让 flex 自己守住底线，比把公式修到完美更省心。
+
+**CodeMirror 得手动 refresh**。它的内部尺寸是按创建时算的，容器变高变矮它自己不知道，滚动区域和光标位置会错。拖动过程中每 `pointermove` 都调 `refresh()` 会掉帧，用 80ms 定时器节流；松手时再刷一次。
+
+**记忆**。松手后把高度写进 `localStorage`（`js_runner_console_height`），刷新时读回来。窗口变小了还要再 clamp 一次，否则可能把编辑区顶没。移动端窄屏本来就只给 150px，所以没手动拖过就别写内联高度，让媒体查询的默认值生效。
+
+**分隔线平时不显示**。第一个版本把拖拽区画成一条贯穿整个宽度的 3px 灰线，随时都在，结果用户第一反应是「这个条好突兀」。改成默认 `opacity: 0`，鼠标进入那 8px 空隙时才淡入一条与容器等宽的 2px 细线，拖动时变绿。宽度之所以要跟编辑区、控制台对齐，是因为短一截会显得像单独挂上去的一颗胶囊，反而更抢眼；整条对齐后它读起来就是「这两块之间的分隔」，视觉上自然得多。
+
+**双击复位**。拖乱了想回默认，不该逼用户一点点拖回去。双击把手直接回到 200px 并写入存储：
+
+```js
+bar.addEventListener("dblclick", function () {
+  setHeight(JR.CONSOLE_HEIGHT_DEF);
+  refreshEditor();
+});
+```
+
+一个小细节：视觉上画把手的是真 `<span>` 而不是 `::before`。伪元素也能做，但排查时 `getComputedStyle(el, "::before")` 在过渡动画没走完的情况下读到的还是起始值，很容易误判成「样式没生效」——普通元素读起来直接得多。
+
 ### 验证
 
 1. 375px 宽度下：标题与按钮分两行、按钮不挤在一起、设置弹窗能滚动
@@ -2116,6 +2163,8 @@ Unblock-File -LiteralPath "C:\path\to\file.js"
 3. 切到浅色，滚动条变成浅灰细条
 4. 点「保存JS」，弹出系统「另存为」对话框，文件名形如 `2026-11-14-01-20-05.js`
 5. 保存后的文件双击能直接打开——它不该带 `Zone.Identifier`；找个不支持 picker 的浏览器（Firefox）再存一次，那个文件会带标记，双击被拦，这是回退分支的已知代价
+6. 按住控制台上沿的细线上下拖：高度跟着走，编辑器同步让位，松手后刷新页面高度还在；往下拖到底停在 80px，往上拖到顶编辑区至少剩 160px
+7. 平时看不到分隔线，鼠标移到编辑器和控制台之间的空隙才浮出一条与编辑区等宽的细线；双击它回到 200px
 
 ### 本章 checkpoint
 
@@ -2189,6 +2238,8 @@ Unblock-File -LiteralPath "C:\path\to\file.js"
 | 滚动条怎么改都没反应 | 选择器写在了 `.CodeMirror-scroll` | 13 |
 | 导出的 `.js` 双击被拦 | 文件带 `Zone.Identifier` + `.js` 关联 WSH | 13 |
 | 点了保存后页面毫无反应 | picker 没有下载提示，等待期完全静默 | 13 |
+| 拖动改高度时越拖越受限 | 拿元素当前的 `top` 算上限，它自己也在变 | 13 |
+| 拖动后编辑器光标错位 | 容器尺寸变了没调 `refresh()` | 13 |
 
 ---
 
