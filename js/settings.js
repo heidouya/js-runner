@@ -25,6 +25,33 @@
     function closeSettings() {
       settingsMask.classList.remove("show");
     }
+
+    // ===== 保存/下载遮罩 =====
+    // picker 写入期间页面完全静默，必须给个视觉反馈
+    var loadingMask = document.getElementById("loadingMask");
+    var loadingText = document.getElementById("loadingText");
+    var loadingShownAt = 0;
+    var loadingTimer = null;
+
+    function showLoading(text) {
+      if (loadingTimer) {
+        clearTimeout(loadingTimer);
+        loadingTimer = null;
+      }
+      loadingText.textContent = text;
+      loadingMask.classList.add("show");
+      loadingShownAt = Date.now();
+    }
+
+    // 最少显示 300ms：写入很快时如果立刻消失，会闪一下反而像 bug
+    function hideLoading() {
+      var wait = Math.max(0, 300 - (Date.now() - loadingShownAt));
+      if (loadingTimer) clearTimeout(loadingTimer);
+      loadingTimer = setTimeout(function () {
+        loadingMask.classList.remove("show");
+        loadingTimer = null;
+      }, wait);
+    }
     settingsBtn.onclick = openSettings;
     closeSettingsBtn.onclick = closeSettings;
     settingsMask.onclick = function (e) {
@@ -152,8 +179,10 @@
       reader.readAsText(file);
     };
 
-    saveJsBtn.onclick = function () {
-      var code = JR.state.editor.getValue();
+    // 老的保底方案：浏览器直接下载到默认下载目录
+    // 注意：这样下载的文件会被打上「来自网络」标记（Zone.Identifier），
+    // 在 Windows 上双击 .js 可能被 Internet 安全设置拦住
+    function downloadJs(code) {
       var blob = new Blob([code], { type: "text/plain" });
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
@@ -161,6 +190,51 @@
       a.download = JR.buildFileName();
       a.click();
       URL.revokeObjectURL(url);
+    }
+
+    // 优先用 File System Access API：自己选保存位置，写出的文件不带「来自网络」标记，
+    // 保存后能直接打开。不支持、被拒或出错时退回 downloadJs。
+    // 返回 true 表示走 picker 分支，false 表示应当由调用方回退。
+    function pickAndSaveJs(code) {
+      var opts = {
+        suggestedName: JR.buildFileName(),
+        types: [{ description: "JavaScript 文件", accept: { "text/javascript": [".js"] } }]
+      };
+      var pending;
+      var savedName = "";
+      try {
+        pending = window.showSaveFilePicker(opts);
+      } catch (e) {
+        return false; // 同步抛错（如 file:// 下 Origin 不允许），直接回退
+      }
+      showLoading("正在保存…");
+      pending
+        .then(function (handle) {
+          savedName = (handle && handle.name) || "文件";
+          return handle.createWritable().then(function (w) {
+            return w.write(code).then(function () { return w.close(); });
+          });
+        })
+        .then(function () {
+          hideLoading();
+          // 走这条路径浏览器不给下载提示，自己报一条，否则用户不知道存没存上
+          JR.log("[log] 已保存 " + savedName);
+          closeSettings();
+        })
+        .catch(function (err) {
+          hideLoading();
+          // 用户自己点了取消，不要再弹下载框
+          if (err && err.name === "AbortError") return;
+          downloadJs(code);
+          closeSettings();
+        });
+      return true;
+    }
+
+    saveJsBtn.onclick = function () {
+      var code = JR.state.editor.getValue();
+      if (window.showSaveFilePicker && pickAndSaveJs(code)) return;
+      downloadJs(code);
       closeSettings();
     };
 

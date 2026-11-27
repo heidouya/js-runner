@@ -2015,16 +2015,97 @@ a.click();
 URL.revokeObjectURL(url);      // 用完释放，否则这块内存挂到页面关闭
 ```
 
+但这条路有个副作用，13.5 会详细讲：**`a.download` 落地的文件会被浏览器打上「来自网络」标记**，在 Windows 上双击 `.js` 会被拦住。
+
+所以保存优先走 File System Access API，由用户自己选位置，写出的文件不带标记：
+
+```js
+const handle = await window.showSaveFilePicker({
+  suggestedName: buildFileName(),
+  types: [{ description: "JavaScript 文件", accept: { "text/javascript": [".js"] } }]
+});
+const w = await handle.createWritable();
+await w.write(code);
+await w.close();
+```
+
+要注意三点：
+
+- **必须有用户手势**：这个方法只能在点击事件里调用，无手势时抛 `SecurityError: Must be handling a user gesture`
+- **不支持就回退**：Firefox / Safari 没有这个方法，`if (!window.showSaveFilePicker) { 走 Blob 下载 }`
+- **用户取消不是失败**：抛 `AbortError` 时直接返回，别再弹一个下载框，否则等于「我点了取消，你帮我下载了」
+
+还有一点容易被忽略：走这条路浏览器**不会**给下载提示，存完屏幕上什么都没发生，用户不知道到底存上没有。所以保存成功后要在控制台补一句：
+
+```js
+JR.log("[log] 已保存 " + handle.name);
+```
+
+而 Blob 下载那条路不用补——浏览器自己的下载栏就是反馈。
+
+再进一步：光在控制台报一句还不够，因为「等待」这一段完全静默。真实流程是——点了保存 → 设置弹窗还开着 → 系统「另存为」对话框弹出 → 用户选完位置 → 写盘 → 才关弹窗。中间这段时间页面上什么都没变，用户只能干瞪眼，会怀疑是不是卡住了。
+
+所以写入的整个生命周期要盖一层遮罩：
+
+```html
+<div class="modal-mask" id="loadingMask">
+  <div class="loading-box">
+    <div class="loading-spinner"></div>
+    <div class="loading-text" id="loadingText">正在保存…</div>
+  </div>
+</div>
+```
+
+```js
+var loadingShownAt = 0;
+function showLoading(text) {
+  loadingText.textContent = text;
+  loadingMask.classList.add("show");
+  loadingShownAt = Date.now();
+}
+// 最少显示 300ms：写盘通常只要几毫秒，立刻消失会闪一下，反而像 bug
+function hideLoading() {
+  var wait = Math.max(0, 300 - (Date.now() - loadingShownAt));
+  setTimeout(function () { loadingMask.classList.remove("show"); }, wait);
+}
+```
+
+三个细节：
+
+- **遮罩要在 `showSaveFilePicker` 调用成功之后才显示**。同步抛错（无手势、Origin 不允许）意味着马上要回退下载，这时候闪一下遮罩纯属噪音，所以 `try/catch` 里的 `return false` 之前不能 show。
+- **`z-index` 要高过设置弹窗**（弹窗是 999，遮罩给 9999），否则遮罩压在下面，等于没加。
+- **半透明遮罩会被背后的设置项文字干扰**，转圈叠在「死循环保护」那行上很难看。给 `.loading-box` 一个自己的卡片背景（深色 `rgba(30,30,30,0.96)` / 浅色白底 + 圆角 + 阴影），视觉上就和背景分离了。
+- 文案用「正在保存…」而不是「正在下载…」：这是写本地文件，不是下载；只有回退分支才是下载，而那条路浏览器有下载栏，不需要遮罩。
+
+`AbortError`（用户点了取消）也要 `hideLoading()`，否则遮罩永远挂在那儿——这类「异常路径忘了收尾」是 loading 遮罩最常见的坑。
+
 ### 13.5 一个和代码无关、但用户会问的问题
 
 导出的 `.js` 双击打不开，报「你的 Internet 安全设置阻止打开一个或多个文件」。
 
-这不是代码问题。排查路径：
+先看文件身上有没有 `Zone.Identifier` 这个备用流：
 
-1. 文件属性里是否带 `Zone.Identifier`（下载来的文件会带，`ZoneId=4` 表示来自「Internet 区域」）
-2. `.js` 的默认打开方式是不是 `WScript.exe`（Windows 默认把它交给「Windows 脚本宿主」执行）
+```powershell
+Get-Content -LiteralPath "C:\path\to\file.js" -Stream Zone.Identifier
+```
 
-`.js` 归 WSH 管，而 WSH 会拒绝执行带「受限区域」标记的脚本，于是就报这个错。两个解法：`Unblock-File` 去掉标记，或者把 `.js` 的默认打开方式改成编辑器/浏览器。
+典型内容是：
+
+```
+[ZoneTransfer]
+ZoneId=4
+HostUrl=file:///
+```
+
+`ZoneId=4` 是「受限制站点」区域——比普通下载（3=Internet）还严格，因为这个文件是从一个 `file://` 页面里下载出来的。Windows 的附件管理器看到「受限制区域 + `.js` 这种脚本扩展名」，就在 `ShellExecute` 交给关联程序之前直接拦下，所以**和你把 `.js` 关联到 PhpStorm 还是 WScript 没关系**。
+
+旧文件这么救：
+
+```powershell
+Unblock-File -LiteralPath "C:\path\to\file.js"
+```
+
+新的不再出现：用好上面 13.4 的 `showSaveFilePicker`，文件是直接写进文件系统的，没有下载流程，也就没有标记。只有走到 Blob 下载那条回退分支时，标记才会回来。
 
 这类问题值得记住：**用户描述的「代码有问题」，有一半时候问题在路上，不在代码里。**
 
@@ -2033,8 +2114,8 @@ URL.revokeObjectURL(url);      // 用完释放，否则这块内存挂到页面�
 1. 375px 宽度下：标题与按钮分两行、按钮不挤在一起、设置弹窗能滚动
 2. 让编辑器滚动起来（放几十行代码），滚动条是深灰细条而不是浅灰方块
 3. 切到浅色，滚动条变成浅灰细条
-4. 点「保存JS」，文件名形如 `2026-11-14-01-20-05.js`
-5. 双击导出的文件，能复现那个提示（这是系统行为，不是 bug）
+4. 点「保存JS」，弹出系统「另存为」对话框，文件名形如 `2026-11-14-01-20-05.js`
+5. 保存后的文件双击能直接打开——它不该带 `Zone.Identifier`；找个不支持 picker 的浏览器（Firefox）再存一次，那个文件会带标记，双击被拦，这是回退分支的已知代价
 
 ### 本章 checkpoint
 
@@ -2107,6 +2188,7 @@ URL.revokeObjectURL(url);      // 用完释放，否则这块内存挂到页面�
 | 格式化后视图跳回第一行 | `setValue` 重置滚动与光标 | 11 |
 | 滚动条怎么改都没反应 | 选择器写在了 `.CodeMirror-scroll` | 13 |
 | 导出的 `.js` 双击被拦 | 文件带 `Zone.Identifier` + `.js` 关联 WSH | 13 |
+| 点了保存后页面毫无反应 | picker 没有下载提示，等待期完全静默 | 13 |
 
 ---
 

@@ -136,6 +136,15 @@
     </div>
   </div>
 
+  <!-- 保存/下载遮罩：走 File System Access API 时浏览器不给任何提示，
+       用一个转圈让用户知道正在写入，而不是干等着 -->
+  <div class="modal-mask" id="loadingMask">
+    <div class="loading-box">
+      <div class="loading-spinner"></div>
+      <div class="loading-text" id="loadingText">正在保存…</div>
+    </div>
+  </div>
+
   <!-- 业务脚本：普通脚本按顺序执行，file:// 双击打开也能用 -->
   <script defer src="js/core.js"></script>
   <script defer src="js/console.js"></script>
