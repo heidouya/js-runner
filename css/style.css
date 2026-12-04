@@ -41,6 +41,64 @@
     .btn-group {
       display: flex;
       gap:8px;
+      align-items: center;
+    }
+    /* 工具栏图标按钮：文字全换成图标，统一 32×32 方块（窄屏 36），和 GitHub 入口一套 */
+    .tool-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 32px;
+      min-width: 32px;
+      aspect-ratio: 1 / 1;
+      padding: 0;
+      border-radius: 4px;
+      background: #333;
+      color: #ddd;
+      line-height: 1;
+      transition: background 0.15s, color 0.15s;
+    }
+    .tool-btn svg {
+      width: 18px;
+      height: 18px;
+      display: block;
+      pointer-events: none; /* 点图标也算点按钮 */
+    }
+    .tool-btn:hover {
+      background: #444;
+      color: #fff;
+    }
+    body.light-mode .tool-btn {
+      background: #e5e5e5;
+      color: #222;
+    }
+    body.light-mode .tool-btn:hover {
+      background: #d8d8d8;
+      color: #000;
+    }
+    .tool-btn:focus-visible {
+      outline: 2px solid #4ade80;
+      outline-offset: 2px;
+    }
+    .tool-btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    /* 格式化期间的转圈，用真实元素换图标，别用 textContent 覆盖整颗按钮 */
+    .tool-btn .btn-spinner {
+      display: none;
+      width: 14px;
+      height: 14px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: jr-spin 0.75s linear infinite;
+    }
+    .tool-btn.is-loading svg {
+      display: none;
+    }
+    .tool-btn.is-loading .btn-spinner {
+      display: block;
     }
     button {
       padding: 6px 12px;
@@ -463,6 +521,11 @@
       button {
         padding: 8px 10px;
         font-size: 13px;
+      }
+      .tool-btn {
+        height: 36px;
+        min-width: 36px;
+        padding: 0;
       }
       .console-wrap {
         height: 150px;

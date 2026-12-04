@@ -35,9 +35,10 @@
     var formatCodeBtn = document.getElementById("formatCode");
 
     formatCodeBtn.onclick = async function () {
-      var btnText = formatCodeBtn.textContent;
       formatCodeBtn.disabled = true;
-      formatCodeBtn.textContent = "格式化中…";
+      // 按钮里只有图标，不能再靠改文本表示加载中，换成转圈 + aria-label
+      formatCodeBtn.classList.add("is-loading");
+      formatCodeBtn.setAttribute("aria-label", "格式化中");
       try {
         var raw = JR.state.editor.getValue();
         var bundle = await loadPrettier();
@@ -66,7 +67,8 @@
         }
       } finally {
         formatCodeBtn.disabled = false;
-        formatCodeBtn.textContent = btnText;
+        formatCodeBtn.classList.remove("is-loading");
+        formatCodeBtn.setAttribute("aria-label", "格式化");
       }
     };
 

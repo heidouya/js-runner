@@ -25,10 +25,54 @@
     <div class="header-bar">
       <h2>JS 在线运行工具</h2>
       <div class="btn-group">
-        <button id="runBtn">运行</button>
-        <button id="clearEditor">清空</button>
-        <button id="formatCode">格式化</button>
-        <button id="settingsBtn">设置</button>
+        <!-- 工具栏按钮只有图标，含义靠 title 气泡和 aria-label 兜底 -->
+        <button id="runBtn" class="tool-btn" title="运行" aria-label="运行">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M8.5 5.8v12.4L19 12z"/>
+          </svg>
+        </button>
+        <button id="clearEditor" class="tool-btn" title="清空编辑器" aria-label="清空编辑器">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 7h16"/>
+            <path d="M10 4h4"/>
+            <path d="M6.6 7l.8 12.1A2 2 0 0 0 9.4 21h5.2a2 2 0 0 0 2-1.9L17.4 7"/>
+            <path d="M10 11v6"/>
+            <path d="M14 11v6"/>
+          </svg>
+        </button>
+        <button id="formatCode" class="tool-btn" title="格式化" aria-label="格式化">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 20l8.6-8.6"/>
+            <path d="M15.6 4.4l1.1 2.5 2.5 1.1-2.5 1.1-1.1 2.5-1.1-2.5-2.5-1.1 2.5-1.1z"/>
+            <path d="M19.6 13.8l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7z"/>
+          </svg>
+          <!-- 格式化要等 Prettier，用转圈换掉图标，别把整个按钮内容清空 -->
+          <span class="btn-spinner"></span>
+        </button>
+        <button id="settingsBtn" class="tool-btn" title="设置" aria-label="设置">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 6h9.4"/>
+            <path d="M17.6 6H20"/>
+            <circle cx="15.5" cy="6" r="2.1"/>
+            <path d="M4 12h5.4"/>
+            <path d="M11.6 12H20"/>
+            <circle cx="9.5" cy="12" r="2.1"/>
+            <path d="M4 18h9.4"/>
+            <path d="M17.6 18H20"/>
+            <circle cx="15.5" cy="18" r="2.1"/>
+          </svg>
+        </button>
+        <!-- GitHub 入口也用 a 标签，中键 / Ctrl+点击才能新开 -->
+        <a class="tool-btn" id="githubBtn" href="https://github.com/heidouya/js-runner"
+           target="_blank" rel="noopener noreferrer" title="GitHub 仓库" aria-label="GitHub 仓库">
+          <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+          </svg>
+        </a>
       </div>
     </div>
     <div id="cm-editor"></div>
