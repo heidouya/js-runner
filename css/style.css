@@ -256,6 +256,17 @@
       font-size: 12px;
       color: #8f8f8f;
     }
+    /* 代码文件那行下面的补充说明：整行铺开，不动上面按钮的排布 */
+    .setting-note {
+      margin: 0;
+      padding: 0 0 14px;
+      font-size: 12px;
+      line-height: 1.65;
+      color: #8f8f8f;
+    }
+    body.light-mode .setting-note {
+      color: #777;
+    }
     body.light-mode .setting-desc {
       color: #777;
     }
