@@ -401,31 +401,19 @@
       font-size:16px;
     }
     /* ===== 代码块定位辅助 =====
-       只改背景和描边、不碰前景色，免得和 monokai 的语法高亮打架 */
-    /* 悬停时整个块淡染一层，鼠标移开即消失。
-       用行背景整行铺满，块的上下边界才是一条直的横带 */
-    .CodeMirror .jr-block-line {
-      background: rgba(74, 222, 128, 0.12);
-    }
-    /* 超过 80 行的块再淡一档，避免整屏被涂满 */
-    .CodeMirror .jr-block-line-long {
-      background: rgba(74, 222, 128, 0.07);
-    }
-    body.light-mode .CodeMirror .jr-block-line {
-      background: rgba(32, 136, 56, 0.10);
-    }
-    body.light-mode .CodeMirror .jr-block-line-long {
-      background: rgba(32, 136, 56, 0.055);
-    }
-    /* 首尾花括号比块内更实一点，一眼能对上开头和结尾在哪 */
-    .CodeMirror .jr-block-brace {
-      background: rgba(74, 222, 128, 0.45);
-      box-shadow: 0 0 0 1.5px rgba(74, 222, 128, 0.85);
+       只在代码左侧画一条竖线，不动任何字符，所以不会和光标、选区打架 */
+    .CodeMirror-sizer > .jr-guide {
+      position: absolute;
+      width: 3px;
       border-radius: 2px;
+      background: rgba(74, 222, 128, 0.62);
+      box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.22), 0 0 6px rgba(74, 222, 128, 0.25);
+      pointer-events: none;
+      z-index: 3;
     }
-    body.light-mode .CodeMirror .jr-block-brace {
-      background: rgba(32, 136, 56, 0.32);
-      box-shadow: 0 0 0 1.5px rgba(32, 136, 56, 0.7);
+    body.light-mode .CodeMirror-sizer > .jr-guide {
+      background: rgba(32, 136, 56, 0.58);
+      box-shadow: 0 0 0 1px rgba(32, 136, 56, 0.2), 0 0 6px rgba(32, 136, 56, 0.18);
     }
     /* 光标骑在括号上时的配对提示：codemirror.css 默认只给绿色字，
        在 monokai 深底上几乎看不见，改成描边框 */

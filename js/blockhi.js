@@ -1,5 +1,8 @@
-// blockhi.js —— 悬停时高亮鼠标所在的那一对花括号代码块
+// blockhi.js —— 光标所在的那一对花括号代码块，在左侧用一条绿线标出范围
 // 语法树来自项目里已有的 acorn，不引额外依赖；写一半的代码用 acorn-loose 兜底
+//
+// 为什么不是悬停高亮：跟着鼠标跑的高亮会一直闪，写代码时很吵。
+// 改成跟着光标走——点一下、或者用方向键移进去，线才出现，鼠标怎么晃都不动。
 (function () {
   "use strict";
 
@@ -9,11 +12,12 @@
   var BLOCK_TYPES = {
     BlockStatement: true,   // 函数体、if/for/while 的花括号体、单独的一段 {}
     ObjectExpression: true, // 对象字面量
-    ClassBody: true
+    ClassBody: true,
+    SwitchStatement: true   // switch 的 {} 里是 cases 数组，只能整节点算
   };
 
   // 这些节点自己有「头」（if (...) / for (...) / function name(...)），
-  // 悬停到头部时应该亮它的那个块，而不是外面包着它的块
+  // 光标落在头部时应该标它那个块，而不是外面包着它的块
   var HEADER_TYPES = {
     IfStatement: true,
     ForStatement: true,
@@ -26,25 +30,22 @@
     ArrowFunctionExpression: true
   };
 
-  // switch 的 { 在 (discriminant) 后面，位置得自己找
-  var SWITCH_TYPES = { SwitchStatement: true };
-
-  // 超过这个行数只淡染一点，免得一个几百行的函数把整屏涂满
-  var LONG_BLOCK_LINES = 80;
-
   JR.initBlockHighlight = function (editor) {
     if (!editor) return;
-    // 触摸屏没有 hover，装了也只会误触
-    if (window.matchMedia && window.matchMedia("(hover: none)").matches) return;
     if (!window.acorn) return;
 
     var wrapper = editor.getWrapperElement();
+    var sizer = wrapper.querySelector(".CodeMirror-sizer");
+    if (!sizer) return;
+
     var astCache = { gen: -1, ast: null };
-    var marks = [];
-    var lineClasses = [];
-    var currentKey = "";
+    var cand = null;     // 当前标出的块
+    var guide = document.createElement("div");
+    guide.className = "jr-guide";
+    guide.style.display = "none";
+    sizer.appendChild(guide);
+
     var rafId = 0;
-    var pending = null;
 
     function parseAst(code) {
       try {
@@ -69,36 +70,19 @@
       return ast;
     }
 
-    // 在 [start, end) 里找第一对花括号的位置，找不到返回 -1
-    function braceAt(start, end, forward) {
-      var step = forward ? 1 : -1;
-      var i = forward ? start : end - 1;
-      for (; forward ? i < end : i >= start; i += step) {
-        var ch = editor.getRange(editor.posFromIndex(i), editor.posFromIndex(i + 1));
-        if (ch === "{" || ch === "}") return i;
-        // 只往前看一小段，避免为了找括号把整块都扫一遍
-        if (Math.abs(i - (forward ? start : end - 1)) > 200) break;
-      }
-      return -1;
-    }
-
-    // 把一个节点整理成「染色范围 + 该加重的两个花括号」
+    // 把一个节点整理成「要画线的范围」；更小的范围优先
     function toCandidate(node) {
       if (!node || node.start == null || node.end == null) return null;
-      var body = node.body;
-      var hasHeader = HEADER_TYPES[node.type] === true;
 
-      if (hasHeader) {
-        // 头部 + 花括号体：从 if / for / function 本身开始染色，块的范围才是完整的
-        if (!body || body.type !== "BlockStatement") return null;
-        return { start: node.start, end: body.end, braceStart: body.start, braceEnd: body.end - 1 };
-      }
-      if (SWITCH_TYPES[node.type] === true) {
-        var open = braceAt(node.start, node.end, true);
-        return { start: node.start, end: node.end, braceStart: open, braceEnd: node.end - 1 };
+      if (HEADER_TYPES[node.type] === true) {
+        // 注意：IfStatement 的分支挂在 consequent 上，没有 body 属性，
+        // 按 body 取会直接漏掉所有 if 块（只剩下外面那层）
+        var body = node.type === "IfStatement" ? node.consequent : node.body;
+        if (!body || body.start == null) return null;
+        return { start: node.start, end: body.end };
       }
       if (BLOCK_TYPES[node.type] === true) {
-        return { start: node.start, end: node.end, braceStart: node.start, braceEnd: node.end - 1 };
+        return { start: node.start, end: node.end };
       }
       return null;
     }
@@ -127,96 +111,76 @@
           }
         }
 
-        var cand = toCandidate(node);
-        if (cand && (!best || cand.end - cand.start < best.end - best.start)) best = cand;
+        var cur = toCandidate(node);
+        if (cur && (!best || cur.end - cur.start < best.end - best.start)) best = cur;
       }
       return best;
     }
 
-    function clearMarks() {
-      for (var i = 0; i < marks.length; i++) marks[i].clear();
-      marks = [];
-      for (var j = 0; j < lineClasses.length; j++) {
-        editor.removeLineClass(lineClasses[j].line, "background", lineClasses[j].cls);
-      }
-      lineClasses = [];
-      currentKey = "";
-    }
-
-    function applyBlock(cand) {
-      var key = cand.start + ":" + cand.end;
-      if (key === currentKey) return;
-      clearMarks();
-      currentKey = key;
-
-      var from = editor.posFromIndex(cand.start);
-      var to = editor.posFromIndex(cand.end);
-
-      // 大块只给很淡的一层底，小块才明显染色。
-      // 整行铺底（而不是只盖住文字），块的开头和结尾才看得出是一条横带
-      var isLong = to.line - from.line > LONG_BLOCK_LINES;
-      var cls = isLong ? "jr-block-line-long" : "jr-block-line";
-      for (var line = from.line; line <= to.line; line++) {
-        editor.addLineClass(line, "background", cls);
-        lineClasses.push({ line: line, cls: cls });
-      }
-
-      // 首尾两个花括号单独加重，一眼能对上是哪一对
-      if (cand.braceStart >= 0 && cand.braceEnd > cand.braceStart) {
-        var bs = editor.posFromIndex(cand.braceStart);
-        var be = editor.posFromIndex(cand.braceEnd);
-        if (editor.getRange(bs, editor.posFromIndex(cand.braceStart + 1)) === "{") {
-          marks.push(editor.markText(bs, editor.posFromIndex(cand.braceStart + 1), { className: "jr-block-brace" }));
-          marks.push(editor.markText(be, editor.posFromIndex(cand.braceEnd + 1), { className: "jr-block-brace" }));
-        }
-      }
-    }
-
-    function handleMove() {
+    // 竖线单独占一个绝对定位的 div，位置跟着排版算出来：
+    // 不插入字符、不改换行，所以和光标、选区、自动补全都不会打架
+    function place() {
       rafId = 0;
-      var point = pending;
-      if (!point) return;
-
-      var pos = editor.coordsChar(point);
-      var lineText = editor.getLine(pos.line);
-      if (typeof lineText !== "string") {
-        clearMarks();
+      if (!cand) {
+        guide.style.display = "none";
         return;
       }
-      // 停在行尾空白处也算这一行，把列收到最后一个字符上，
-      // 否则鼠标稍微偏右高亮就没了，反而像抖动
-      if (lineText.length > 0 && pos.ch >= lineText.length) {
-        pos.ch = lineText.length - 1;
+      var fromLine = editor.posFromIndex(cand.start).line;
+      var fromPos = editor.posFromIndex(cand.start);
+      var endPos = editor.posFromIndex(cand.end);
+
+      var cTop, cBot, cLeft;
+      try {
+        // 起止都取「字符位置」而不是「行首」：一行里有换行显示时，
+        // 取行首会把竖线画在上一屏，取字符位置才对得上块的真正上下沿
+        cTop = editor.charCoords(fromPos, "window");
+        cBot = editor.charCoords(endPos, "window");
+        cLeft = editor.charCoords({ line: fromLine, ch: 0 }, "window");
+      } catch (e) {
+        guide.style.display = "none";
+        return;
       }
 
-      var cand = findBlock(getAst(), editor.indexFromPos(pos));
-      if (cand) applyBlock(cand);
-      else clearMarks();
+      var box = sizer.getBoundingClientRect();
+      var height = cBot.bottom - cTop.top;
+      if (!(height > 0)) {
+        guide.style.display = "none";
+        return;
+      }
+      guide.style.top = Math.round(cTop.top - box.top) + "px";
+      guide.style.height = Math.round(height) + "px";
+      // 站在文字区域的左沿外侧一点，正好落在行号与代码之间，不压住字符
+      guide.style.left = Math.round(cLeft.left - box.left) - 3 + "px";
+      guide.style.display = "";
     }
 
-    wrapper.addEventListener("mousemove", function (e) {
-      // 行号 / 折叠箭头那一列不算正文，别把整块染起来，
-      // 否则点折叠按钮时背景闪一下很碍眼
-      if (e.target && e.target.closest && e.target.closest(".CodeMirror-gutters")) {
-        pending = null;
-        clearMarks();
-        return;
-      }
-      pending = { left: e.pageX, top: e.pageY };
+    function schedulePlace() {
       if (rafId) return;
-      rafId = window.requestAnimationFrame(handleMove);
-    });
+      rafId = window.requestAnimationFrame(place);
+    }
 
-    wrapper.addEventListener("mouseleave", clearMarks);
+    function update() {
+      var pos = editor.getCursor();
+      var next = findBlock(getAst(), editor.indexFromPos(pos));
+      var changed = (!next && cand) || (next && (!cand || next.start !== cand.start || next.end !== cand.end));
+      cand = next;
+      if (changed) {
+        place();
+      } else if (next) {
+        // 同一个块，只是滚动或重排了，位置要重新算
+        schedulePlace();
+      }
+    }
 
-    // 这些动作之后原来的位置已经没意义了，先清掉，避免色块挂在错的地方
-    editor.on("scroll", clearMarks);
-    editor.on("mousedown", clearMarks);
-    editor.on("change", clearMarks);
-    editor.on("blur", clearMarks);
-    window.addEventListener("blur", clearMarks);
-    editor.on("cursorActivity", function () {
-      if (editor.somethingSelected()) clearMarks();
-    });
+    editor.on("cursorActivity", update);
+    editor.on("change", update);
+    // 滚动和重排都要重算位置：scroll 事件来得早，CM 自己的测量可能还没刷新，
+    // viewportChange 是它重新算完之后才发的，两个一起监听，合并到同一帧
+    editor.on("scroll", schedulePlace);
+    editor.on("viewportChange", schedulePlace);
+    editor.on("refresh", schedulePlace);
+    window.addEventListener("resize", schedulePlace);
+
+    update();
   };
 })();
