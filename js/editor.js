@@ -166,9 +166,15 @@
     };
 
     // 留白跟着行高走，改字号之后要重算一次：
-    // 编辑器容器尺寸没变，ResizeObserver 不会触发，得由设置面板叫一声
+    // 编辑器容器尺寸没变，ResizeObserver 不会触发，得由设置面板叫一声。
+    // 滚轮连滚时这里会被连着叫，用一帧合并，只算最后一次
+    var tailFrame = null;
     JR.updateTail = function () {
-      measureTail(true);
+      if (tailFrame) return;
+      tailFrame = requestAnimationFrame(function () {
+        tailFrame = null;
+        measureTail(true);
+      });
     };
 
     // 折叠/展开让内容变矮后，浏览器会把滚动条往下压，视野就跟着跳。
@@ -267,6 +273,9 @@
         editor.refresh();
       }
       localStorage.setItem(JR.STORAGE_KEY, editor.getValue());
+      // 内容长短变了，末尾留白要跟着重算：粘贴进来一百行要能滚出空白，
+      // 清空之后底下那截空白也得收回去（防抖到停手再算，打字时不折腾）
+      measureTail(false);
       JR.debounceRun();
     });
   };

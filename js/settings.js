@@ -122,6 +122,7 @@
 
     // 数字框：回车或点别处时生效（越界自动夹到区间内），Esc 放弃这次的输入
     function bindFontInput(el, target) {
+      var wheelAcc = 0;
       var commit = function () {
         var raw = parseInt(el.value.replace(/[^\d]/g, ""), 10);
         if (Number.isNaN(raw)) {
@@ -139,7 +140,10 @@
         var cleaned = el.value.replace(/[^\d]/g, "");
         if (cleaned !== el.value) el.value = cleaned;
       });
-      el.addEventListener("blur", commit);
+      el.addEventListener("blur", function () {
+        wheelAcc = 0;
+        commit();
+      });
       el.addEventListener("keydown", function (e) {
         if (e.key === "Enter") {
           e.preventDefault();
@@ -150,6 +154,23 @@
           el.blur();
         }
       });
+
+      // 聚焦状态下滚轮调字号：一格滚轮 = 1px，滚一格就生效，同时吃掉默认滚动，
+      // 免得设置面板自己跟着滚。触控板的细碎 delta 先攒够一格再动，不然一动就是好几px
+      el.parentNode.addEventListener(
+        "wheel",
+        function (e) {
+          if (document.activeElement !== el) return;
+          e.preventDefault();
+          wheelAcc += e.deltaY;
+          var steps = Math.trunc(wheelAcc / 100);
+          if (!steps) return;
+          wheelAcc -= steps * 100;
+          setFont(target, currentFont(target) - steps);
+          el.value = String(currentFont(target));
+        },
+        { passive: false }
+      );
     }
 
     bindFontInput(editorFontValueEl, "editor");

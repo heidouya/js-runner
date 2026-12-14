@@ -1010,7 +1010,30 @@ el.addEventListener("keydown", (e) => {
 
 还有个必然会踩到的收尾问题：输完没提交就按 Esc 关掉设置面板，输入框里的 `60` 留在 DOM 里，而真正生效的还是 25。面板再打开时框里显示的是这个残留值。修法不是「关闭时清一次」，而是**打开时对齐**——面板每次打开都把框里的值同步成当前生效的字号（`JR.syncFontInputs`），这样无论上次怎么退出，看到的都是真的。
 
-### 7.4 主题：两套机制要同步
+### 7.4 滚轮调字号：只在聚焦时接管
+
+输入框聚焦之后，滚动滚轮应该调字号而不是滚面板。两个要点：
+
+```js
+el.parentNode.addEventListener("wheel", (e) => {
+  if (document.activeElement !== el) return;   // 没聚焦就不管，让页面正常滚
+  e.preventDefault();                          // 聚焦了就吃掉默认滚动
+  wheelAcc += e.deltaY;
+  const steps = Math.trunc(wheelAcc / 100);    // 攒够一格才动
+  if (!steps) return;
+  wheelAcc -= steps * 100;
+  setFont(target, currentFont(target) - steps); // 向上滚 deltaY 为负 → 字号变大
+  el.value = String(currentFont(target));       // 框里同步，焦点在自己身上 applyFontSizes 不会写
+}, { passive: false });
+```
+
+- **为什么监听在 `parentNode` 上**：输入框只占方框左边一小块，鼠标大概率领在右边的 `px` 上。事件冒泡到外层那个 `<label>` 才收得全。
+- **为什么要攒够一格**：鼠标一格 `deltaY` 是 100，触控板一次能发十几个 20、30 出来。按事件数走，鼠标滚一格跳 1px、触控板摸一下就跳 5px，手感完全不一样。攒到 100 再动，两边都是「一格 1px」。
+- **为什么 `passive: false`**：只有显式声明非 passive 才能 `preventDefault()`，否则浏览器直接忽略。
+- **为什么聚焦时要自己写 `el.value`**：`applyFontSizes()` 有个「正在输入就别动框里的值」的保护（7.3），滚轮走的是同一套函数，所以得手动同步这一次。
+- 滚轮连滚会连着叫 `JR.updateTail()`，而末尾留白那套校正要 `refresh()` 好几次，所以 `updateTail` 里用一帧合并，只算最后一次。
+
+### 7.5 主题：两套机制要同步
 
 这里有个容易搞混的点：**CodeMirror 的主题和页面的主题不是一回事**。
 
@@ -1051,7 +1074,7 @@ body.light-mode .tool-btn .theme-icon-moon { display: block; }
 
 主题放在工具栏而不是设置面板里，是后来的调整：它是高频、即时、纯视觉的开关，翻进设置里点两次不如在顶栏点一次；顺带设置面板少一行，命名也不用再纠结「编辑器主题」还是「整站主题」。
 
-### 7.5 自动运行开关
+### 7.6 自动运行开关
 
 一个 `.switch` 样式的开关，比原生 checkbox 好看：
 
@@ -1088,12 +1111,16 @@ autoRunToggle.onchange = () => {
 7. 输 `60` 回车，框里变成 `48`（夹到上限），字号也跟着是 48
 8. 输 `12` 不回车直接按 Esc，框里回到当前生效的字号，字号不变
 9. 输完没提交就关掉设置面板，再打开，框里显示的是真正生效的字号，不是刚才残留的数字
+10. 点进字号框后滚鼠标滚轮：向上滚字号变大、向下变小，一格 1px，设置面板本身不跟着滚
+11. 不聚焦、光标只是停在框上面时滚轮：字号不动，页面照常滚
+12. 一直滚到 48 / 12，到边界就停住，不会越滚越小或越滚越大
 
 ### 本章 checkpoint
 
 - 理解 CSS 变量在这类「一处改、多处生效」场景的价值
 - 记住范围校验要在读和写两处都做
 - 记住输入框别边打字边生效，也别让框里留着一个不生效的数字
+- 知道滚轮接管要「先判聚焦、再 preventDefault、并且 passive: false」，还要把触控板的细碎 delta 攒够一格
 - 记住 CodeMirror 主题与页面主题是两套，必须同步
 
 ---
