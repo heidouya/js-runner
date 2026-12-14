@@ -74,6 +74,105 @@
     });
     JR.state.editor = editor;
 
+    // ===== 末尾留白 =====
+    // 最后一行下面留一段可以滚动的空白（相当于 VS Code 的「滚动到末行之外」）。
+    // 折叠靠底部的代码块时，内容变矮的那部分先从这里扣，视野不会被顶下去。
+    // 高度按编辑器视口的比例算，交给 CSS 的 --cm-tail 接住；
+    // CodeMirror 的滚动高度是它自己算的（内容高 + .CodeMirror-lines 的上下内边距），
+    // 所以改完留白要 refresh 一次让它重新量。
+    var wrapper = editor.getWrapperElement();
+    var tailBase = 0; // 基础留白，跟着编辑器视口高度变
+    var tailExtra = 0; // 折叠时临时加厚，让视野别被顶下去
+    var lastTop = 0; // 折叠前记下的滚动位置
+    var tailTimer = null;
+
+    var applyTail = function () {
+      wrapper.style.setProperty("--cm-tail", tailBase + tailExtra + "px");
+    };
+
+    var measureTail = function (immediate) {
+      var h = wrapper.clientHeight;
+      if (!h) return;
+      var base = Math.max(100, Math.round(h * 0.7));
+      if (base === tailBase) return;
+      tailBase = base;
+      applyTail();
+      clearTimeout(tailTimer);
+      if (immediate) {
+        editor.refresh();
+      } else {
+        // 拖控制台分隔条时会连着触发，量一次就够，等停手再刷新
+        tailTimer = setTimeout(function () {
+          editor.refresh();
+        }, 120);
+      }
+    };
+
+    // 折叠/展开让内容变矮后，浏览器会把滚动条往下压，视野就跟着跳。
+    // 折叠前记下滚动位置，折叠后按需要把留白补厚，让末尾空白替这段消失的高度兜底，
+    // 剩下的代码原地不动。
+    // 被压下去多少就补多少留白；用真实滚动位置判断，不猜内容高度
+    var holdView = function () {
+      var clientH = editor.getScrollInfo().clientHeight;
+      if (!clientH) return;
+      var sc = editor.getScrollerElement();
+      // 先退回基础留白：展开时内容变高，滚动条自然放开，视野自己就回来了
+      if (tailExtra) {
+        tailExtra = 0;
+        applyTail();
+        editor.refresh();
+      }
+      for (var i = 0; i < 4; i++) {
+        editor.scrollTo(null, lastTop);
+        var short = Math.round(lastTop - sc.scrollTop);
+        if (short <= 1) return;
+        // 要补的加一屏还兜不住（比如「全部折叠」）就别撑了，按原来的方式让浏览器收滚动条
+        if (tailExtra + short > clientH) {
+          if (tailExtra) {
+            tailExtra = 0;
+            applyTail();
+            editor.refresh();
+          }
+          return;
+        }
+        tailExtra += short;
+        applyTail();
+        editor.refresh();
+      }
+    };
+
+    // 折叠事件是在 CodeMirror 还没排完版的时候发出的，高度量不准，
+    // 等下一帧再对位就不会算错
+    var holdFrame = null;
+    var scheduleHold = function () {
+      if (holdFrame) return;
+      holdFrame = requestAnimationFrame(function () {
+        holdFrame = null;
+        holdView();
+      });
+    };
+
+    var snapshotTop = function () {
+      lastTop = editor.getScrollInfo().top;
+    };
+    // 折叠的入口就两种：点行号右边的小箭头、按快捷键，都在 mousedown/keydown 之后动手，
+    // 所以在这里先记下滚动位置，来得及
+    wrapper.addEventListener("mousedown", snapshotTop, true);
+    wrapper.addEventListener("keydown", snapshotTop, true);
+    editor.on("fold", scheduleHold);
+    editor.on("unfold", scheduleHold);
+
+    measureTail(true);
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () {
+        measureTail(false);
+      }).observe(wrapper);
+    } else {
+      window.addEventListener("resize", function () {
+        measureTail(false);
+      });
+    }
+
     // 首次进入（本地没有保存过代码）时默认内容为 defaultCode，
     // 让光标落在第二行并聚焦编辑器；若页面在后台标签打开，浏览器会忽略脚本聚焦，
     // 等窗口首次获得焦点后再聚焦一次
@@ -97,6 +196,13 @@
 
     // 编辑内容随时落盘，并按设置决定是否自动运行
     editor.on("change", function () {
+      // 手改了内容（或清空/导入）就把折叠时加厚的那点留白收回去，
+      // 不然代码删光了底下还剩一段莫名其妙能滚的空白
+      if (tailExtra) {
+        tailExtra = 0;
+        applyTail();
+        editor.refresh();
+      }
       localStorage.setItem(JR.STORAGE_KEY, editor.getValue());
       JR.debounceRun();
     });

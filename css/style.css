@@ -458,6 +458,11 @@
       line-height: 1.45 !important;
       font-family: Consolas, Monaco, "Courier New", monospace !important;
     }
+    /* 末尾留白：最后一行下面也能滚出一段空白，折叠靠底的代码块时视野不会跟着跳。
+       高度由 editor.js 按编辑器视口比例写进 --cm-tail（CodeMirror 会把它算进滚动高度） */
+    .CodeMirror-lines {
+      padding-bottom: calc(var(--cm-tail, 4px) + 4px);
+    }
     .CodeMirror-hint {
       font-size:16px;
     }
