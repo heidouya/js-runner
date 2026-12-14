@@ -93,7 +93,9 @@
     var measureTail = function (immediate) {
       var h = wrapper.clientHeight;
       if (!h) return;
-      var base = Math.max(100, Math.round(h * 0.7));
+      // 留白按编辑器高度的一整屏算：滚到底时最后一行能贴到顶，
+      // 和 VS Code 的 scrollBeyondLastLine 一个手感
+      var base = Math.max(100, Math.round(h));
       if (base === tailBase) return;
       tailBase = base;
       applyTail();
