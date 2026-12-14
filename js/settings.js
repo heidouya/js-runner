@@ -8,18 +8,20 @@
     var settingsBtn = document.getElementById("settingsBtn");
     var settingsMask = document.getElementById("settingsMask");
     var closeSettingsBtn = document.getElementById("closeSettings");
-    var themeDesc = document.getElementById("themeDesc");
+    var themeBtn = document.getElementById("themeBtn");
 
     JR.state.isDark = !(localStorage.getItem(JR.THEME_KEY) === "default");
     if (!JR.state.isDark) {
       document.body.classList.add("light-mode");
     }
 
-    function updateThemeDesc() {
-      themeDesc.textContent = "当前：" + (JR.state.isDark ? "暗黑" : "浅色");
+    // 图标由 CSS 按 body.light-mode 切换，这里只维护提示文案
+    function updateThemeBtn() {
+      var label = JR.state.isDark ? "切换到浅色" : "切换到暗黑";
+      themeBtn.title = label;
+      themeBtn.setAttribute("aria-label", label);
     }
     function openSettings() {
-      updateThemeDesc();
       settingsMask.classList.add("show");
     }
     function closeSettings() {
@@ -62,7 +64,7 @@
         closeSettings();
       }
     });
-    updateThemeDesc();
+    updateThemeBtn();
 
     // ===== 字体大小设置 =====
     var editorFontValueEl = document.getElementById("editorFontValue");
@@ -150,9 +152,8 @@
       JR.setFold(foldToggle.checked);
     };
 
-    // ===== 主题切换 =====
-    var toggleThemeBtn = document.getElementById("toggleTheme");
-    toggleThemeBtn.onclick = function () {
+    // ===== 主题切换（工具栏按钮，设置在首页右上角）=====
+    themeBtn.onclick = function () {
       JR.state.isDark = !JR.state.isDark;
       if (JR.state.isDark) {
         JR.state.editor.setOption("theme", "monokai");
@@ -163,7 +164,7 @@
         document.body.classList.add("light-mode");
         localStorage.setItem(JR.THEME_KEY, "default");
       }
-      updateThemeDesc();
+      updateThemeBtn();
     };
 
     // ===== 导入 / 保存 JS 文件 =====

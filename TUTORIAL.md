@@ -991,7 +991,7 @@ function stepFont(target, delta) {
 所以切主题要**同时做两件事**：
 
 ```js
-toggleThemeBtn.onclick = () => {
+themeBtn.onclick = () => {
   isDark = !isDark;
   if (isDark) {
     editor.setOption("theme", "monokai");
@@ -1002,11 +1002,25 @@ toggleThemeBtn.onclick = () => {
     document.body.classList.add("light-mode");
     localStorage.setItem(THEME_KEY, "default");
   }
-  updateThemeDesc();
+  updateThemeBtn();
 }
 ```
 
 只改其中一个，就会出现「编辑器是浅色、控制台还是黑的」这种割裂。
+
+**按钮本身没跟着 `body.light-mode` 换图标**：主题按钮里塞了两枚 SVG（太阳、月亮），显示哪一枚由 CSS 决定——`body.light-mode` 时藏太阳、露月亮：
+
+```css
+.tool-btn .theme-icon-moon { display: none; }
+body.light-mode .tool-btn .theme-icon-sun { display: none; }
+body.light-mode .tool-btn .theme-icon-moon { display: block; }
+```
+
+选选择器的时候踩了一下：一开始写的是 `.theme-icon-moon { display: none }`，结果两枚图标同时显示、叠成一团。原因是 `.tool-btn svg { display: block }`（0,1,1）比 `.theme-icon-moon`（0,1,0）优先级高，后来那条把它盖回去了。补上 `.tool-btn` 前缀，两边同级，靠顺序生效。
+
+用 CSS 而不是 JS 换图标，好处是**不用两处同步**：主题状态只有一个来源（`body` 的 class），图标只是它的投影。JS 只负责悬浮提示的文案（「切换到浅色 / 暗黑」），因为那是文字，CSS 表达不了。
+
+主题放在工具栏而不是设置面板里，是后来的调整：它是高频、即时、纯视觉的开关，翻进设置里点两次不如在顶栏点一次；顺带设置面板少一行，命名也不用再纠结「编辑器主题」还是「整站主题」。
 
 ### 7.4 自动运行开关
 
@@ -1039,7 +1053,7 @@ autoRunToggle.onchange = () => {
 1. 编辑器字号调到 40px，编辑器行号、代码整体变大，光标位置仍然对得上（`refresh()` 生效）
 2. 刷新页面，字号还是 40px
 3. 一直点「−」到 12px，按钮不再变小，也不会再写存储
-4. 切到浅色：编辑器、页面背景、控制台、按钮全部变浅，没有一处还是深色
+4. 点顶栏的主题按钮：编辑器、页面背景、控制台、按钮全部一起变浅，图标从太阳换成月亮；再点一次全部变回深色
 5. 关掉自动运行，改代码不再自动执行；点「运行」仍能手动跑
 
 ### 本章 checkpoint

@@ -64,6 +64,17 @@
       display: block;
       pointer-events: none; /* 点图标也算点按钮 */
     }
+    /* 主题按钮里放了两枚图标，只显示「点了会变成什么」的那一枚：
+       暗黑时是太阳（点了变浅色），浅色时是月亮 */
+    .tool-btn .theme-icon-moon {
+      display: none;
+    }
+    body.light-mode .tool-btn .theme-icon-sun {
+      display: none;
+    }
+    body.light-mode .tool-btn .theme-icon-moon {
+      display: block;
+    }
     .tool-btn:hover {
       background: #444;
       color: #fff;
