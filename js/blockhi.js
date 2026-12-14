@@ -46,6 +46,11 @@
     sizer.appendChild(guide);
 
     var rafId = 0;
+    var idleTimer = 0;
+    var fastFrames = 0;
+    var lastTop = -1;
+    var lastHeight = -1;
+    var lastLeft = -1;
 
     function parseAst(code) {
       try {
@@ -120,7 +125,6 @@
     // 竖线单独占一个绝对定位的 div，位置跟着排版算出来：
     // 不插入字符、不改换行，所以和光标、选区、自动补全都不会打架
     function place() {
-      rafId = 0;
       if (!cand) {
         guide.style.display = "none";
         return;
@@ -147,39 +151,87 @@
         guide.style.display = "none";
         return;
       }
-      guide.style.top = Math.round(cTop.top - box.top) + "px";
-      guide.style.height = Math.round(height) + "px";
+
+      var top = Math.round(cTop.top - box.top);
+      var h = Math.round(height);
       // 站在文字区域的左沿外侧一点，正好落在行号与代码之间，不压住字符
-      guide.style.left = Math.round(cLeft.left - box.left) - 3 + "px";
-      guide.style.display = "";
+      var left = Math.round(cLeft.left - box.left) - 3;
+
+
+      // 对位很频繁，没变化就不碰样式，避免无谓的样式重算
+      if (top !== lastTop || h !== lastHeight || left !== lastLeft) {
+        guide.style.top = top + "px";
+        guide.style.height = h + "px";
+        guide.style.left = left + "px";
+        lastTop = top;
+        lastHeight = h;
+        lastLeft = left;
+      }
+      if (guide.style.display === "none") guide.style.display = "";
     }
 
-    function schedulePlace() {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(place);
+    // 折叠、展开、换字体、窗口缩放都会改变块的像素高度，而且这些变化没法都靠事件
+    // 卡准时机：折叠后 CodeMirror 的行高缓存是过一拍才更新的，事件里量到的是旧值。
+    // 所以「有块可标」时就连续对几帧位，闲着的时候降成 250ms 检查一次，
+    // 既保证折起来、展开后立刻贴合，又不会一直空转占 CPU。
+    function tick() {
+      rafId = 0;
+      if (!cand) return;
+      place();
+      if (fastFrames > 0) {
+        fastFrames--;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      idleTimer = window.setTimeout(poll, 250);
+    }
+
+    function poll() {
+      idleTimer = 0;
+      if (!cand) return;
+      place();
+      idleTimer = window.setTimeout(poll, 250);
+    }
+
+    // 有动静（滚动、折叠、改字号…）就把对位提速到逐帧
+    function boost() {
+      if (!cand) return;
+      fastFrames = 20;
+      if (rafId || idleTimer) return;
+      rafId = window.requestAnimationFrame(tick);
     }
 
     function update() {
       var pos = editor.getCursor();
-      var next = findBlock(getAst(), editor.indexFromPos(pos));
-      var changed = (!next && cand) || (next && (!cand || next.start !== cand.start || next.end !== cand.end));
-      cand = next;
-      if (changed) {
-        place();
-      } else if (next) {
-        // 同一个块，只是滚动或重排了，位置要重新算
-        schedulePlace();
+      cand = findBlock(getAst(), editor.indexFromPos(pos));
+      if (!cand) {
+        guide.style.display = "none";
+        fastFrames = 0;
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (idleTimer) {
+          window.clearTimeout(idleTimer);
+          idleTimer = 0;
+        }
+        return;
       }
+      // 换了块：位置缓存作废，先立刻画一次，免得等下一帧才出现
+      lastTop = lastHeight = lastLeft = -1;
+      place();
+      boost();
     }
 
+    // 光标换位置、内容改变时重新找块；位置微调交给逐帧对位
     editor.on("cursorActivity", update);
     editor.on("change", update);
-    // 滚动和重排都要重算位置：scroll 事件来得早，CM 自己的测量可能还没刷新，
-    // viewportChange 是它重新算完之后才发的，两个一起监听，合并到同一帧
-    editor.on("scroll", schedulePlace);
-    editor.on("viewportChange", schedulePlace);
-    editor.on("refresh", schedulePlace);
-    window.addEventListener("resize", schedulePlace);
+    editor.on("scroll", boost);
+    editor.on("viewportChange", boost);
+    editor.on("refresh", boost);
+    editor.on("fold", boost);
+    editor.on("unfold", boost);
+    window.addEventListener("resize", boost);
 
     update();
   };
