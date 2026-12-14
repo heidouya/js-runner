@@ -183,22 +183,40 @@
         rafId = window.requestAnimationFrame(tick);
         return;
       }
-      idleTimer = window.setTimeout(poll, 250);
+      startIdle();
     }
 
-    function poll() {
+    function startIdle() {
+      if (idleTimer) return;
+      idleTimer = window.setTimeout(onIdle, 250);
+    }
+
+    function onIdle() {
       idleTimer = 0;
       if (!cand) return;
       place();
-      idleTimer = window.setTimeout(poll, 250);
+      // 降频期间来了动静（额度又被顶上去了），立刻切回逐帧
+      if (fastFrames > 0) {
+        if (!rafId) rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      startIdle();
     }
 
-    // 有动静（滚动、折叠、改字号…）就把对位提速到逐帧
-    function boost() {
+    // 有动静就把对位提速到逐帧。
+    // 注意：不能因为「已经有一个降频定时器在等」就直接 return——那样提速请求会被吞掉，
+    // 表现就是折叠/展开后竖线慢半拍才动。降频定时器必须先撤掉。
+    // withPlace：滚动这种每帧都来的事件不用额外同步量一次，交给下一帧；
+    //            折叠、刷新、改字号这种一次性事件先把当前偏差当场修掉。
+    function boost(withPlace) {
       if (!cand) return;
       fastFrames = 20;
-      if (rafId || idleTimer) return;
-      rafId = window.requestAnimationFrame(tick);
+      if (idleTimer) {
+        window.clearTimeout(idleTimer);
+        idleTimer = 0;
+      }
+      if (withPlace) place();
+      if (!rafId) rafId = window.requestAnimationFrame(tick);
     }
 
     function update() {
@@ -219,19 +237,22 @@
       }
       // 换了块：位置缓存作废，先立刻画一次，免得等下一帧才出现
       lastTop = lastHeight = lastLeft = -1;
-      place();
-      boost();
+      boost(true);
+    }
+
+    function nudge() {
+      boost(false);
     }
 
     // 光标换位置、内容改变时重新找块；位置微调交给逐帧对位
     editor.on("cursorActivity", update);
     editor.on("change", update);
-    editor.on("scroll", boost);
-    editor.on("viewportChange", boost);
-    editor.on("refresh", boost);
-    editor.on("fold", boost);
-    editor.on("unfold", boost);
-    window.addEventListener("resize", boost);
+    editor.on("scroll", nudge);
+    editor.on("viewportChange", nudge);
+    editor.on("refresh", function () { boost(true); });
+    editor.on("fold", function () { boost(true); });
+    editor.on("unfold", function () { boost(true); });
+    window.addEventListener("resize", nudge);
 
     update();
   };
