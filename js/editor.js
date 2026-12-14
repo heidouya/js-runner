@@ -17,6 +17,7 @@
       tabSize: 2,
       indentWithTabs: false,
       autoCloseBrackets: true,
+      matchBrackets: true,
       hintOptions: {
         completeSingle: false
       },

@@ -132,6 +132,7 @@ lib/acorn/
 | 11 | 格式化 | initial: js-runner（初版就有） |
 | 12 | 性能 | 无提交，只有测量与方案分析 |
 | 13 | 适配与细节 | 添加移动端窄屏适配 / 滚动条改为自定义样式… |
+| 14 | 看清代码块范围 | 悬停高亮当前代码块，并开启括号配对高亮 |
 
 ---
 
@@ -2172,6 +2173,152 @@ bar.addEventListener("dblclick", function () {
 - 知道用固定尺寸 iframe 验证窄屏比调窗口可靠
 - 记住 CodeMirror 的滚动条在 `.CodeMirror-vscrollbar` 上
 - 理解透明边框 + `background-clip` 做出细条的原理
+
+---
+
+## 第 14 章 · 看清代码块范围：悬停高亮与括号配对
+
+**本章目标**：代码嵌套几层之后，让「这段从哪开始、到哪结束」不用靠数括号判断。
+**产出**：v14（`js/blockhi.js` + CodeMirror 的 `matchbrackets` 插件）。
+
+### 14.1 问题是「位置感」，不是「语法错误」
+
+`if` 里套 `for`、`for` 里套 `if`、返回对象里再写函数，缩进只能提示层级，提示不了边界：光标停在中间某行时，人得往上往下各扫一遍，数着花括号才知道自己在第几层。
+
+这类需求有三条常见路线，成本和效果差别很大：
+
+1. **配对括号高亮**：光标贴近某个括号，配对的那个同时亮起来。CodeMirror 官方就有现成插件，代价最小。
+2. **悬停整块高亮**：鼠标停在哪，就把鼠标所在的那个块整块染一层色。这才是直接回答「这一块从哪到哪」。
+3. **彩虹括号**（Bracket Pair Colorizer 那种）：按嵌套深度给每一层括号不同颜色。视觉最花哨，但在 CodeMirror 5 上要用 overlay 重写整段渲染，还会和 monokai 自带的语法着色互相打架，收益不抵风险，不做。
+
+所以做 1 + 2：一个解决「光标附近的这对括号」，一个解决「我到底在哪一块里」。
+
+### 14.2 第一步：把 matchbrackets 装进来
+
+CodeMirror 5 的插件都在 `lib/codemirror/` 里（本项目已全部本地化），从同版本的包里补一个文件即可，注意版本要和 `codemirror.js` 对齐，否则 API 细节会错位：
+
+```html
+<script src="lib/codemirror/comment.js"></script>
+<script src="lib/codemirror/matchbrackets.js"></script>
+```
+
+然后在编辑器初始化里打开：
+
+```js
+CodeMirror.fromTextArea(textarea, {
+  // ...
+  matchBrackets: true
+});
+```
+
+插件会给配对的括号加上 `CodeMirror-matchingbracket` 类。坑在于主题：monokai 里这个类只改 `color: #0b0`，而括号本身的颜色是浅灰白，绿字在深色背景上几乎看不出变化。所以要自己覆盖一次，并且必须带 `!important` 才压得住主题：
+
+```css
+div.CodeMirror span.CodeMirror-matchingbracket {
+  color: inherit !important;
+  background: rgba(74, 222, 128, 0.28);
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.7);
+  border-radius: 2px;
+}
+```
+
+着色、再套一圈描边，两个动作叠加才够醒目——纯改文字颜色的方案在暗色主题下基本等于没做。
+
+### 14.3 第二步：悬停时找出「鼠标所在的最小块」
+
+既然项目里已经有 acorn（补全在用），就不必再引依赖：把源码解析成语法树，找包含鼠标位置的那个最小块。
+
+遍历不必全树递归。只从根往下走「范围包含鼠标位置」的分支，其余分支直接跳过——文件再大，路径也只有嵌套深度那么长：
+
+```js
+function findBlock(ast, pos) {
+  var best = null;
+  var stack = [ast];
+  while (stack.length) {
+    var node = stack.pop();
+    if (pos < node.start || pos > node.end) continue;   // 不包含就整枝跳过
+    // 把包含 pos 的子节点压栈
+    // ...
+    var cand = toCandidate(node);
+    if (cand && (!best || cand.end - cand.start < best.end - best.start)) best = cand;
+  }
+  return best;
+}
+```
+
+`toCandidate` 负责把节点翻译成「染色范围 + 该加重的两个花括号」，这里有三条规则值得单独说。
+
+**一、花括号类节点直接可用。** `BlockStatement`（函数体、`if`/`for` 的花括号体）、`ObjectExpression`（对象字面量）、`ClassBody` 的范围本身就恰好是一对花括号，直接取 `start` 和 `end - 1`。
+
+**二、带「头」的语句要从关键字开始染。** 悬停在 `for (var i = 0; ...)` 这一行时，语法树里包含鼠标位置的最小节点是 `ForStatement` 而不是它的 `BlockStatement`（`for` 这个关键字在 body 之前）。如果只认块节点，悬停头部会把**外层**的块点亮，正好不是用户想看的那一块。所以对 `if` / `for` / `for-in` / `for-of` / `while` / `do-while` / 函数声明和函数表达式，染色范围取「关键字 → `body.end`」，花括号对取 `body.start` 与 `body.end - 1`：
+
+```js
+{ start: node.start, end: body.end, braceStart: body.start, braceEnd: body.end - 1 }
+```
+
+**三、`end` 是右开的，别把它当右括号。** acorn 的 `node.end` 指向最后一个字符**之后**。这一条踩过一次：把 `braceEnd` 写成 `body.end`，再去 `markText(braceEnd, braceEnd + 1)`，标记就落到了 `}` 后面的换行符上，跨行标记在 CodeMirror 里表现异常，结果只看见一个花括号。改成 `body.end - 1` 才对。
+
+`switch` 是个例外：它的 `{` 在 `(discriminant)` 后面，不在 `body.start`，而 `switch` 的 `cases` 是数组不是块，只能从 `switch` 的位置向后扫一小段找 `{`（限 200 个字符，别为找括号把整块扫一遍）。
+
+### 14.4 第三步：染色方式决定观感
+
+第一版用 `markText(from, to, {className: ...})` 给整块加底色。效果能用，但有个细节很刺眼：**多行 mark 的背景是按每行文字宽度画的**，一行长、一行短，右边缘锯成犬牙，看着像没对齐的半透明色块。
+
+换成行背景就干净了——`addLineClass(line, "background", cls)` 由 CodeMirror 铺满整行，块的上下边界就是一条直的横带：
+
+```js
+for (var line = from.line; line <= to.line; line++) {
+  editor.addLineClass(line, "background", cls);
+  lineClasses.push({ line: line, cls: cls });   // 记下来，清理时要逐行 removeLineClass
+}
+```
+
+两个跟着来的取舍：
+
+- **浓度分档。** 小块用 `rgba(74, 222, 128, 0.12)`，超过 80 行的块降到 `0.07`，否则一个几百行的函数会整屏泛绿，反而看不出重点。
+- **首尾花括号继续用 `markText` 加重。** 行背景是均一的，一对括号要在色带里「立」出来，得单独加深底色加描边：`background: rgba(74,222,128,0.45)` + `box-shadow: 0 0 0 1.5px rgba(74,222,128,0.85)`。两档浓度差得开，块的开头和结尾才一眼可辨。
+
+### 14.5 第四步：让它不捣乱
+
+一个跟着鼠标跑的高亮，最容易死在「该消失的时候不消失」和「每次移动都重新解析」这两件事上。
+
+**缓存语法树。** 用 `editor.changeGeneration()` 做版本号，内容没改就复用上一次的树，改一个字才重新解析（400 行的文件解析约 9ms，不需要更细的优化）。
+
+**容错兜底。** 边写边解析，语法不完整是常态。`acorn.parse` 抛错就退回 `acorn.loose.parse`，让写了一半的函数也能高亮；两个都失败就当没有树，安静地不高亮。
+
+**rAF 合并。** `mousemove` 触发频率远高于渲染频率，先存坐标、用 `requestAnimationFrame` 合并，一帧最多算一次。
+
+**七处清理。** 位置一旦失效，色块就会挂在错误的地方，所以这些时机一律清掉：`mouseleave`、编辑器 `scroll`、`mousedown`、`change`、`blur`、窗口 `blur`、以及「有选区时的 `cursorActivity`」。其中 `mousedown` 尤其重要——用户开始拖选时，色块会和选区叠在一起，看着很脏。
+
+**触摸屏直接不装。** `matchMedia("(hover: none)")` 命中时 `return`，手指没有 hover，装了只会让高亮莫名其妙地闪。
+
+还有一个细节：鼠标停在行尾空白处时，`coordsChar` 给到的列在文字之后，如果直接拿去解析，行为会跳。把列收回到 `length - 1`，鼠标稍微偏右高亮也不会闪掉。
+
+### 验证
+
+1. 光标点在任意 `{` 上，配对的那个 `}` 同时出现绿色底 + 描边；点到不配对的括号上，变成红色（`CodeMirror-nonmatchingbracket`）
+
+2. 鼠标移到 `for (var i = 0; i < a.length; i++) {` 这一行，从 `for` 所在行到它的 `}` 整块泛色，两个花括号加重；移到 `if` 体内，只剩 `if` 这一块亮着，说明选的是最小包含块而不是外层
+
+3. 鼠标停在 `function` 那一行，整块（含头部到结尾的 `}`）一起亮
+
+4. 鼠标停在对象字面量 `{ total: ..., len: ... }` 上，只染这一行并点亮它自己那对花括号
+
+5. 鼠标停在不属于任何块的行（比如 `console.log(...)`），没有任何色块
+
+6. 把代码写残（少一个 `}`），悬停仍然能高亮——说明 loose 兜底生效
+
+7. 高亮出现后立刻打字，色块马上消失；滚动、拖选、切走标签页同样消失
+
+8. 切到浅色主题复查：色带是浅绿、不盖住文字；再贴一段上百行的函数，确认走的是淡色分支
+
+### 本章 checkpoint
+
+- 知道 `matchbrackets` 只解决「光标附近这一对」，整块边界要靠语法树算
+- 知道「最小包含块」的遍历只需沿包含鼠标位置的路径往下走
+- 记住 acorn 的 `end` 是右开的，右括号是 `end - 1`
+- 知道多行 `markText` 的背景按行内文字宽度绘制，整行铺底要用 `addLineClass`
+- 知道高亮必须配齐清理时机，否则色块会挂在错位置
 
 ---
 

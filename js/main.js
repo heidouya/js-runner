@@ -8,6 +8,7 @@
   JR.initConsole();
   JR.initEditor();
   JR.initHint();
+  JR.initBlockHighlight(JR.state.editor);
   JR.initSettings();
   JR.initFormat();
 
