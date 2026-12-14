@@ -943,8 +943,9 @@ JS 只改一处：
 function applyFontSizes() {
   document.documentElement.style.setProperty("--editor-font-size", editorFontSize + "px");
   document.documentElement.style.setProperty("--console-font-size", consoleFontSize + "px");
-  editorFontValueEl.textContent = editorFontSize + "px";
-  consoleFontValueEl.textContent = consoleFontSize + "px";
+  // 正在输入的时候别去改框里的值，不然打字会被打断
+  if (document.activeElement !== editorFontValueEl) editorFontValueEl.value = String(editorFontSize);
+  if (document.activeElement !== consoleFontValueEl) consoleFontValueEl.value = String(consoleFontSize);
   editor.refresh();    // 字号变了，CodeMirror 必须重新测量
 }
 ```
@@ -982,7 +983,34 @@ function stepFont(target, delta) {
 
 `if (next === current) return` 避免在边界上反复往 `localStorage` 写无意义的值，也避免按钮看起来没反应却一直在触发存储写入。
 
-### 7.3 主题：两套机制要同步
+### 7.3 数字框：只在提交时生效
+
+字号除了 `−` / `+`，还能直接点数字框打字（字号从 12 跳到 48，点 36 下按钮确实没必要）。但「边打字边生效」是个坑：输 `4` 的那一瞬间字号就变成 4 被夹成 12，整篇代码重排一次；再输 `8`，又重排一次。所以输入过程中一个字都不应用，等提交：
+
+```js
+const commit = () => {
+  const raw = parseInt(el.value.replace(/[^\d]/g, ""), 10);
+  if (Number.isNaN(raw)) { el.value = String(currentFont(target)); return; }
+  el.value = String(setFont(target, raw));   // setFont 里夹范围、落盘、applyFontSizes
+};
+
+el.addEventListener("focus", () => el.select());        // 点进来就是全选，直接覆盖
+el.addEventListener("input", () => {                    // 只清理非法字符，不动字号
+  const cleaned = el.value.replace(/[^\d]/g, "");
+  if (cleaned !== el.value) el.value = cleaned;
+});
+el.addEventListener("blur", commit);                    // 点别处 = 提交
+el.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); commit(); el.blur(); }
+  else if (e.key === "Escape") { el.value = String(currentFont(target)); el.blur(); }
+});
+```
+
+`commit` 里有一个细节值得记：**先把夹好的值写回输入框，再返回**。用户输 `60`，框里该显示 `48` 而不是继续放着 `60`——不然界面上写着一个不生效的数字，下次看到会以为坏了。
+
+还有个必然会踩到的收尾问题：输完没提交就按 Esc 关掉设置面板，输入框里的 `60` 留在 DOM 里，而真正生效的还是 25。面板再打开时框里显示的是这个残留值。修法不是「关闭时清一次」，而是**打开时对齐**——面板每次打开都把框里的值同步成当前生效的字号（`JR.syncFontInputs`），这样无论上次怎么退出，看到的都是真的。
+
+### 7.4 主题：两套机制要同步
 
 这里有个容易搞混的点：**CodeMirror 的主题和页面的主题不是一回事**。
 
@@ -1023,7 +1051,7 @@ body.light-mode .tool-btn .theme-icon-moon { display: block; }
 
 主题放在工具栏而不是设置面板里，是后来的调整：它是高频、即时、纯视觉的开关，翻进设置里点两次不如在顶栏点一次；顺带设置面板少一行，命名也不用再纠结「编辑器主题」还是「整站主题」。
 
-### 7.4 自动运行开关
+### 7.5 自动运行开关
 
 一个 `.switch` 样式的开关，比原生 checkbox 好看：
 
@@ -1056,11 +1084,16 @@ autoRunToggle.onchange = () => {
 3. 一直点「−」到 12px，按钮不再变小，也不会再写存储
 4. 点顶栏的主题按钮：编辑器、页面背景、控制台、按钮全部一起变浅，图标从太阳换成月亮；再点一次全部变回深色
 5. 关掉自动运行，改代码不再自动执行；点「运行」仍能手动跑
+6. 点字号框，框里数字自动全选；输 `34` 回车，编辑器立刻变成 34px，框里显示 `34`
+7. 输 `60` 回车，框里变成 `48`（夹到上限），字号也跟着是 48
+8. 输 `12` 不回车直接按 Esc，框里回到当前生效的字号，字号不变
+9. 输完没提交就关掉设置面板，再打开，框里显示的是真正生效的字号，不是刚才残留的数字
 
 ### 本章 checkpoint
 
 - 理解 CSS 变量在这类「一处改、多处生效」场景的价值
 - 记住范围校验要在读和写两处都做
+- 记住输入框别边打字边生效，也别让框里留着一个不生效的数字
 - 记住 CodeMirror 主题与页面主题是两套，必须同步
 
 ---

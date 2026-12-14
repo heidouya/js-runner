@@ -435,11 +435,54 @@
       line-height: 1;
       text-align: center;
     }
+    /* 字号输入框：看着像一个整体的小方框，数字可以直接改，右边挂单位 */
+    .step-input {
+      display: flex;
+      align-items: baseline;
+      gap: 1px;
+      padding: 4px 7px;
+      border: 1px solid #3a3a3a;
+      border-radius: 6px;
+      background: #1c1c1c;
+      cursor: text;
+      transition: border-color .12s;
+    }
+    .step-input:hover {
+      border-color: #4a4a4a;
+    }
+    .step-input:focus-within {
+      border-color: #4ade80;
+    }
     .step-value {
-      min-width: 52px;
-      text-align: center;
+      width: 26px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
       font-size: 14px;
+      line-height: 1.2;
       font-variant-numeric: tabular-nums;
+      text-align: right;
+      outline: none;
+    }
+    .step-unit {
+      font-size: 12px;
+      color: #7d7d7d;
+      user-select: none;
+    }
+    body.light-mode .step-input {
+      border-color: #d2d2d2;
+      background: #f6f6f6;
+    }
+    body.light-mode .step-input:hover {
+      border-color: #bcbcbc;
+    }
+    body.light-mode .step-input:focus-within {
+      border-color: #208838;
+    }
+    body.light-mode .step-unit {
+      color: #8a8a8a;
     }
     #cm-editor {
       flex: 1;

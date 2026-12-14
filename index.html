@@ -134,7 +134,10 @@
             </div>
             <div class="stepper">
               <button class="step-btn" id="editorFontMinus" title="减小字号">−</button>
-              <span class="step-value" id="editorFontValue">25px</span>
+              <label class="step-input" title="可以直接输入数字">
+                <input class="step-value" id="editorFontValue" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="2" value="25" aria-label="编辑器字体大小，单位像素">
+                <span class="step-unit">px</span>
+              </label>
               <button class="step-btn" id="editorFontPlus" title="增大字号">+</button>
             </div>
           </div>
@@ -145,7 +148,10 @@
             </div>
             <div class="stepper">
               <button class="step-btn" id="consoleFontMinus" title="减小字号">−</button>
-              <span class="step-value" id="consoleFontValue">14px</span>
+              <label class="step-input" title="可以直接输入数字">
+                <input class="step-value" id="consoleFontValue" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="2" value="14" aria-label="控制台字体大小，单位像素">
+                <span class="step-unit">px</span>
+              </label>
               <button class="step-btn" id="consoleFontPlus" title="增大字号">+</button>
             </div>
           </div>

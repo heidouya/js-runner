@@ -23,6 +23,8 @@
     }
     function openSettings() {
       settingsMask.classList.add("show");
+      // 上次可能留在输入框里没提交的数字，打开面板时对齐成当前生效的字号
+      if (JR.syncFontInputs) JR.syncFontInputs();
     }
     function closeSettings() {
       settingsMask.classList.remove("show");
@@ -86,18 +88,23 @@
     function applyFontSizes() {
       document.documentElement.style.setProperty("--editor-font-size", editorFontSize + "px");
       document.documentElement.style.setProperty("--console-font-size", consoleFontSize + "px");
-      editorFontValueEl.textContent = editorFontSize + "px";
-      consoleFontValueEl.textContent = consoleFontSize + "px";
+      // 正在输入的时候别去改框里的值，不然打字会被打断
+      if (document.activeElement !== editorFontValueEl) editorFontValueEl.value = String(editorFontSize);
+      if (document.activeElement !== consoleFontValueEl) consoleFontValueEl.value = String(consoleFontSize);
       // 字号变化后重算 CodeMirror 的行高与渲染尺寸，末尾留白是按行高算的，跟着一起调
       if (JR.state.editor) JR.state.editor.refresh();
       if (JR.updateTail) JR.updateTail();
     }
 
-    function stepFont(target, delta) {
+    function currentFont(target) {
+      return target === "editor" ? editorFontSize : consoleFontSize;
+    }
+
+    // 设成某个值：先夹到区间里，再落盘、应用
+    function setFont(target, next) {
       var conf = JR.FONT_RANGE[target];
-      var current = target === "editor" ? editorFontSize : consoleFontSize;
-      var next = Math.min(conf.max, Math.max(conf.min, current + delta));
-      if (next === current) return;
+      next = Math.min(conf.max, Math.max(conf.min, next));
+      if (next === currentFont(target)) return currentFont(target);
       if (target === "editor") {
         editorFontSize = next;
         localStorage.setItem(JR.EDITOR_FONT_KEY, String(next));
@@ -106,7 +113,53 @@
         localStorage.setItem(JR.CONSOLE_FONT_KEY, String(next));
       }
       applyFontSizes();
+      return next;
     }
+
+    function stepFont(target, delta) {
+      setFont(target, currentFont(target) + delta);
+    }
+
+    // 数字框：回车或点别处时生效（越界自动夹到区间内），Esc 放弃这次的输入
+    function bindFontInput(el, target) {
+      var commit = function () {
+        var raw = parseInt(el.value.replace(/[^\d]/g, ""), 10);
+        if (Number.isNaN(raw)) {
+          el.value = String(currentFont(target));
+          return;
+        }
+        el.value = String(setFont(target, raw));
+      };
+
+      el.addEventListener("focus", function () {
+        el.select();
+      });
+      // 输入过程中不动编辑器：边打字边改字号会让整块代码不停重排，看着晃
+      el.addEventListener("input", function () {
+        var cleaned = el.value.replace(/[^\d]/g, "");
+        if (cleaned !== el.value) el.value = cleaned;
+      });
+      el.addEventListener("blur", commit);
+      el.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+          el.blur();
+        } else if (e.key === "Escape") {
+          el.value = String(currentFont(target));
+          el.blur();
+        }
+      });
+    }
+
+    bindFontInput(editorFontValueEl, "editor");
+    bindFontInput(consoleFontValueEl, "console");
+
+    // 打开设置面板时用一遍，保证框里的数字和真正生效的字号一致
+    JR.syncFontInputs = function () {
+      editorFontValueEl.value = String(editorFontSize);
+      consoleFontValueEl.value = String(consoleFontSize);
+    };
 
     editorFontMinusBtn.onclick = function () {
       stepFont("editor", -1);
