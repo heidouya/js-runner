@@ -133,6 +133,7 @@ lib/acorn/
 | 12 | 性能 | 无提交，只有测量与方案分析 |
 | 13 | 适配与细节 | 添加移动端窄屏适配 / 滚动条改为自定义样式… |
 | 14 | 看清代码块范围 | 悬停高亮当前代码块，并开启括号配对高亮 |
+| 15 | 代码折叠 | 行号右侧加折叠槽，支持按块收起 / 展开 |
 
 ---
 
@@ -2319,6 +2320,136 @@ for (var line = from.line; line <= to.line; line++) {
 - 记住 acorn 的 `end` 是右开的，右括号是 `end - 1`
 - 知道多行 `markText` 的背景按行内文字宽度绘制，整行铺底要用 `addLineClass`
 - 知道高亮必须配齐清理时机，否则色块会挂在错位置
+
+---
+
+## 第 15 章 · 代码折叠：让长文件只剩骨架
+
+**本章目标**：写完一个几百行的脚本时，把不关心的部分收起来，只看函数签名和关键几行。
+**产出**：v15（`foldcode` / `brace-fold` / `comment-fold` / `indent-fold` / `foldgutter` 五个插件）。
+
+### 15.1 折叠是三个独立的东西
+
+很多人以为「折叠」是一个功能，其实在 CodeMirror 5 里它是三件拼起来的事：
+
+1. **找范围**：从第几行收到第几行？这是 `rangeFinder`，由 `brace-fold`（花括号）、`comment-fold`（注释块）、`indent-fold`（按缩进）分别提供，通过 `registerHelper("fold", 名字, 函数)` 注册。
+2. **执行折叠**：把那几行替换成一个占位符，这是 `foldcode`，它提供 `cm.foldCode()` 和几个命令（`fold` / `unfold` / `foldAll` / `unfoldAll`）。
+3. **入口**：让用户点得到，这是 `foldgutter`，它在行号旁边加一条槽，给能折叠的行画小箭头。
+
+所以五个文件缺一不可，而且顺序不能反：
+
+```html
+<script src="lib/codemirror/foldcode.js"></script>
+<script src="lib/codemirror/brace-fold.js"></script>
+<script src="lib/codemirror/comment-fold.js"></script>
+<script src="lib/codemirror/indent-fold.js"></script>
+<script src="lib/codemirror/foldgutter.js"></script>
+```
+
+### 15.2 默认不会挑助手，得说清用哪个
+
+`foldcode` 的默认 `rangeFinder` 是 `CodeMirror.fold.auto`，它的逻辑是：看当前模式有没有声明 `fold` 字段，有就用对应名字的助手。而 `javascript.js` 里正好写了：
+
+```js
+fold: "brace"
+```
+
+所以 `brace-fold` 自动生效，不用手写：JS 的花括号块天然可折。这一步不用改代码，但要知道它为什么能用——否则换成不认识 `fold` 字段的模式（比如纯文本）时，会困惑于「为什么箭头不出现」。
+
+真正要改的是编辑器配置，把槽加出来：
+
+```js
+gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
+foldGutter: true,
+foldOptions: {
+  widget: "⋯",                     // 折起来后的占位符，默认是 ↔，太跳
+  rangeFinder: CodeMirror.fold.auto
+}
+```
+
+`gutters` 是个数组，顺序就是显示顺序——放在 `CodeMirror-linenumbers` 后面，箭头才会出现在行号右侧而不是把行号挤走。
+
+### 15.3 默认箭头必须换掉
+
+插件自带的 `foldgutter.css` 只做了三件事：槽宽 `.7em`、箭头用 `::after` 画 `▾` / `▸`、`cursor: pointer`。剩下的全交给主题，而 monokai 不管这条槽，结果就是深色背景上一片看不到的箭头。
+
+另外它默认把占位符写成 `↔`（双向箭头），还带一层紫色 `text-shadow`，和这套绿灰配色完全不搭。所以两处都要覆盖：
+
+```css
+/* 1) 占位符：改成 ⋯，用描边小胶囊包起来 */
+.CodeMirror-foldmarker {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.14);
+  border: 1px solid rgba(74, 222, 128, 0.4);
+  text-shadow: none;          /* 插件自带的那层紫光必须清掉 */
+}
+
+/* 2) 箭头：平时半透明，鼠标进槽才变亮，指到具体那一行变绿 */
+.CodeMirror-foldgutter .CodeMirror-guttermarker-subtle {
+  color: rgba(248, 248, 242, 0.32);
+}
+.CodeMirror-foldgutter:hover .CodeMirror-guttermarker-subtle {
+  color: rgba(248, 248, 242, 0.55);
+}
+.CodeMirror-foldgutter .CodeMirror-guttermarker-subtle:hover {
+  color: #4ade80;
+}
+```
+
+为什么默认要淡？因为每层嵌套都有一个箭头，代码稍微复杂一点就是满屏 `▾`，比正文还抢眼。淡到「扫一眼能发现、读代码时看不见」的程度才合适；折起来的那一行则反过来要显眼（`.CodeMirror-foldgutter-folded` 用不透明绿），提示这里藏了内容。
+
+注意 `foldgutter` 给每个箭头都加了 `CodeMirror-guttermarker-subtle` 类，如果我们想让它彻底隐形再用别的方式浮现，也是在这个类上做——但完全不显示会让人根本不知道能折，所以选了半透明而不是透明。
+
+### 15.4 一个必须知道的限制：`{` 得在行尾
+
+`brace-fold` 有个历史遗留的判断：它只在「开括号是该行最后一个非空字符」时才认为这行可折。所以
+
+```js
+function demo(a) {        // ✅ 有箭头
+return { a: 1, b: 2 };    // ❌ 没有箭头
+```
+
+第二行的 `{` 后面还有内容，CM 不会给它画箭头。这不是 bug，是 CM5 一直以来的行为（老版本编辑器普遍这么做）。想折它，只能先把对象拆成多行——格式化功能正好会这么做，两者配合起来是顺的。
+
+### 15.5 副作用：行号那一列也会触发「悬停看代码块」
+
+上一章给正文加了「鼠标停在哪个块就染哪一块」。但那个监听挂在编辑器容器上，行号和折叠槽也在容器里——于是点折叠箭头时，整块会先闪一下色，观感很脏。
+
+修法是在 `mousemove` 里先判断事件目标是不是落在 gutter 里：
+
+```js
+if (e.target && e.target.closest && e.target.closest(".CodeMirror-gutters")) {
+  pending = null;
+  clearMarks();
+  return;
+}
+```
+
+这里顺手 `clearMarks()` 而不是只 `return`：从正文滑进 gutter 时，上一块的颜色要立刻撤掉，否则会一直挂在那儿。
+
+### 验证
+
+1. 默认代码里 `function` / `for` / `if` 三行都有小箭头，行号没被挤歪，箭头是灰的、不刺眼
+
+2. 点最外层箭头，整段收成 `function demo(a) { ⋯ }`，该行箭头变绿；点 `⋯` 或再点箭头都能展开
+
+3. 鼠标扫过折叠槽，正文不被染色；从正文直接滑进槽里，之前的色块立刻消失
+
+4. `return { ... }` 这种 `{` 在行中的写法没有箭头（符合预期，不是坏了）
+
+5. 缩进乱掉、花括号不配对时（比如只写了上半截），对应行没有箭头，也不会报错
+
+6. 切浅色主题复查：箭头和 `⋯` 都是深绿，在白底上不糊
+
+7. 折叠后刷新页面，折叠状态不保留（当前只存代码和设置，不存折叠状态，属于有意为之——下次打开看到完整代码更安全）
+
+### 本章 checkpoint
+
+- 知道折叠 = 找范围（rangeFinder）+ 执行（foldcode）+ 入口（foldgutter），三者分开
+- 知道 JS 能折是因为 `javascript.js` 里写了 `fold: "brace"`
+- 知道 `foldgutter.css` 只给了骨架，配色得自己补，默认的 `↔` 要换
+- 知道 `brace-fold` 要求开括号在行尾，行中的 `{` 折不了
+- 知道 gutter 里的事件会冒泡到编辑器容器，浮动高亮要主动排除这一列
 
 ---
 

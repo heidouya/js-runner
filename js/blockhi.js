@@ -195,6 +195,13 @@
     }
 
     wrapper.addEventListener("mousemove", function (e) {
+      // 行号 / 折叠箭头那一列不算正文，别把整块染起来，
+      // 否则点折叠按钮时背景闪一下很碍眼
+      if (e.target && e.target.closest && e.target.closest(".CodeMirror-gutters")) {
+        pending = null;
+        clearMarks();
+        return;
+      }
       pending = { left: e.pageX, top: e.pageY };
       if (rafId) return;
       rafId = window.requestAnimationFrame(handleMove);

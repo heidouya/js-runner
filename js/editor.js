@@ -18,6 +18,13 @@
       indentWithTabs: false,
       autoCloseBrackets: true,
       matchBrackets: true,
+      // 行号右侧留一条折叠槽：鼠标移到行号上才浮现小箭头，平时不抢视线
+      gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
+      foldGutter: true,
+      foldOptions: {
+        widget: "⋯",
+        rangeFinder: CodeMirror.fold.auto
+      },
       hintOptions: {
         completeSingle: false
       },
@@ -25,6 +32,10 @@
         "Ctrl-Space": "autocomplete",
         "Ctrl-/": "toggleComment",
         "Cmd-/": "toggleComment",
+        "Ctrl-Shift-[": "fold",
+        "Ctrl-Shift-]": "unfold",
+        "Ctrl-Alt-[": "foldAll",
+        "Ctrl-Alt-]": "unfoldAll",
         "Tab": function (cm) {
           if (cm.somethingSelected()) {
             cm.indentSelection("add");

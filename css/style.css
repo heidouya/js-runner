@@ -449,6 +449,62 @@
       background: rgba(220, 38, 38, 0.16);
       box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.55);
     }
+    /* ===== 代码折叠 =====
+       行号右边一条窄槽，箭头平时半透明，鼠标落到那一行才实起来 */
+    .CodeMirror-foldgutter {
+      width: 14px;
+    }
+    .CodeMirror-foldgutter .CodeMirror-guttermarker-subtle {
+      /* 覆盖插件自带的 ▾ / ▸ 大小，让它和行号视觉重量接近 */
+      font-size: 11px;
+      line-height: 18px;
+      text-align: center;
+      color: rgba(248, 248, 242, 0.32);
+      opacity: 1;
+      transition: color .12s, transform .12s;
+    }
+    .CodeMirror-foldgutter:hover .CodeMirror-guttermarker-subtle {
+      color: rgba(248, 248, 242, 0.55);
+    }
+    .CodeMirror-foldgutter .CodeMirror-guttermarker-subtle:hover {
+      color: #4ade80;
+    }
+    /* 折起来之后那一行的箭头保持显眼，提示这里藏了东西 */
+    .CodeMirror-foldgutter .CodeMirror-foldgutter-folded {
+      color: rgba(74, 222, 128, 0.9);
+    }
+    /* 折起来的那段用 ⋯ 占位，点一下展开 */
+    .CodeMirror-foldmarker {
+      color: #4ade80;
+      background: rgba(74, 222, 128, 0.14);
+      border: 1px solid rgba(74, 222, 128, 0.4);
+      border-radius: 3px;
+      padding: 0 4px;
+      margin: 0 2px;
+      font-size: 12px;
+      font-family: inherit;
+      line-height: 1.5;
+      text-shadow: none;
+      cursor: pointer;
+    }
+    .CodeMirror-foldmarker:hover {
+      background: rgba(74, 222, 128, 0.24);
+    }
+    body.light-mode .CodeMirror-foldgutter .CodeMirror-guttermarker-subtle {
+      color: rgba(60, 60, 60, 0.35);
+    }
+    body.light-mode .CodeMirror-foldgutter:hover .CodeMirror-guttermarker-subtle {
+      color: rgba(60, 60, 60, 0.6);
+    }
+    body.light-mode .CodeMirror-foldgutter .CodeMirror-guttermarker-subtle:hover,
+    body.light-mode .CodeMirror-foldgutter .CodeMirror-foldgutter-folded {
+      color: #208838;
+    }
+    body.light-mode .CodeMirror-foldmarker {
+      color: #208838;
+      background: rgba(32, 136, 56, 0.1);
+      border-color: rgba(32, 136, 56, 0.35);
+    }
     .console-wrap {
       position: relative;
       height: 200px;

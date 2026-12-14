@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="lib/codemirror/codemirror.css">
   <link rel="stylesheet" href="lib/codemirror/monokai.css">
   <link rel="stylesheet" href="lib/codemirror/show-hint.css">
+  <link rel="stylesheet" href="lib/codemirror/foldgutter.css">
 
   <script src="lib/codemirror/codemirror.js"></script>
   <script src="lib/codemirror/javascript.js"></script>
@@ -16,6 +17,12 @@
   <script src="lib/codemirror/comment.js"></script>
   <!-- 光标停在括号上时高亮配对的那一个 -->
   <script src="lib/codemirror/matchbrackets.js"></script>
+  <!-- 代码折叠：行号右侧的小箭头，按花括号 / 注释块收起整段代码 -->
+  <script src="lib/codemirror/foldcode.js"></script>
+  <script src="lib/codemirror/brace-fold.js"></script>
+  <script src="lib/codemirror/comment-fold.js"></script>
+  <script src="lib/codemirror/indent-fold.js"></script>
+  <script src="lib/codemirror/foldgutter.js"></script>
   <!-- 容错 JS 解析器：用真实语法树收集声明名，加载失败时自动退回正则方案 -->
   <script defer src="lib/acorn/acorn.js"></script>
   <script defer src="lib/acorn/acorn-loose.js"></script>
