@@ -93,34 +93,75 @@
     // 真实行高：优先量 CodeMirror 自己记的行间距（大字号下 defaultTextHeight()
     // 会比实际排出来的矮一两像素），行太少就退回它的默认值
     var lineHeight = function () {
-      var lh = editor.defaultTextHeight() || 20;
+      var def = editor.defaultTextHeight() || 20;
       if (editor.lineCount() > 3) {
         var gap = editor.heightAtLine(3, "local") - editor.heightAtLine(2, "local");
-        if (gap > 4) lh = gap;
+        // 前几行有折行时，这个差是好几个行高，不能当行高用；和默认值差得不多才采信
+        if (gap > 4 && Math.abs(gap - def) < def * 0.3) return gap;
       }
-      return lh;
+      return def;
+    };
+
+    // 先给个估计值：视口高减一行高。减 8 是因为 .CodeMirror-lines 上下那 4px 内边距
+    // 本来就计入 CM 的滚动高度，留白里要把这 8px 扣掉
+    var estimateTail = function () {
+      var h = wrapper.clientHeight;
+      if (!h) return;
+      var guess = Math.max(0, Math.round(h - lineHeight() - 8));
+      if (guess === tailBase) return;
+      tailBase = guess;
+      applyTail();
+    };
+
+    // 结尾那几行常常是空行（文件以换行结尾），按「最后一行有字的行」对齐：
+    // 否则滚到最深时顶部停在一个空行上，一整屏看起来像什么都没了
+    var tailLine = function () {
+      var last = editor.lastLine();
+      for (var i = last; i >= 0 && i > last - 20; i--) {
+        if (editor.getLine(i).trim() !== "") return i;
+      }
+      return last;
+    };
+
+    // 只靠公式不够：CM 记的总高和实际排版高度并不严格相等（大字号下能差出一行），
+    // 所以再实测校正——让「滚到最深」时末行正好落在视口第一行的位置。
+    // charCoords 拿的是内容坐标，不用真的滚动，不会闪
+    var correctTail = function () {
+      var h = wrapper.clientHeight;
+      if (!h) return;
+      var lh = lineHeight();
+      var sc = editor.getScrollerElement();
+      editor.refresh();
+      var last = tailLine();
+      for (var i = 0; i < 3; i++) {
+        var bottom = editor.charCoords({ line: last, ch: 0 }, "local").bottom;
+        // 内容不满一屏：不需要留白，有反而会凭空多出可滚的空白
+        if (bottom <= h) {
+          if (tailBase) {
+            tailBase = 0;
+            applyTail();
+            editor.refresh();
+          }
+          return;
+        }
+        var over = Math.round(bottom - lh - (sc.scrollHeight - sc.clientHeight));
+        if (Math.abs(over) <= 1) return;
+        // 差了一屏以上说明量到的值不可信（比如末行被折在里面），别硬调
+        if (Math.abs(over) > h) return;
+        tailBase = Math.max(0, tailBase + over);
+        applyTail();
+        editor.refresh();
+      }
     };
 
     var measureTail = function (immediate) {
-      var h = wrapper.clientHeight;
-      if (!h) return;
-      // 留白按「视口高 − 三行高」算，不用百分比：要让滚到底时顶部还留着代码，
-      // 该扣掉的是行高，而行高跟着字号走（12–48px），百分比跟不上。
-      // 减三行而不是两行：大字号下 CodeMirror 记的总高会多出约一行，减三行能保证
-      // 滚到最深时至少还有一行完整露在顶部（默认字号下大约剩两行）
-      var lh = lineHeight();
-      var base = Math.max(100, Math.round(h - 3 * lh));
-      if (base === tailBase) return;
-      tailBase = base;
-      applyTail();
+      estimateTail();
       clearTimeout(tailTimer);
       if (immediate) {
-        editor.refresh();
+        correctTail();
       } else {
-        // 拖控制台分隔条时会连着触发，量一次就够，等停手再刷新
-        tailTimer = setTimeout(function () {
-          editor.refresh();
-        }, 120);
+        // 拖控制台分隔条时会连着触发，量一次就够，等停手再校正刷新
+        tailTimer = setTimeout(correctTail, 120);
       }
     };
 
