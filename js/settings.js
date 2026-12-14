@@ -143,6 +143,13 @@
       if (JR.state.autoRun) JR.run();
     };
 
+    // ===== 代码折叠开关 =====
+    var foldToggle = document.getElementById("foldToggle");
+    foldToggle.checked = JR.state.fold;
+    foldToggle.onchange = function () {
+      JR.setFold(foldToggle.checked);
+    };
+
     // ===== 主题切换 =====
     var toggleThemeBtn = document.getElementById("toggleTheme");
     toggleThemeBtn.onclick = function () {

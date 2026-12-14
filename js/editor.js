@@ -4,9 +4,33 @@
 
   var JR = (window.JR = window.JR || {});
 
+  // 行号是基础列，折叠槽是可开关的第二列
+  var LINENUMBER_GUTTER = "CodeMirror-linenumbers";
+  var FOLD_GUTTER = "CodeMirror-foldgutter";
+
+  // 折叠开关：改配置 + 落盘，关掉时先把已折的段落展开，
+  // 否则会留下「看不见但还在」的内容，下次想折回来会莫名其妙
+  JR.setFold = function (on) {
+    var editor = JR.state.editor;
+    if (!editor) return;
+    JR.state.fold = on;
+    localStorage.setItem(JR.FOLD_KEY, on ? "on" : "off");
+    if (on) {
+      editor.setOption("gutters", [LINENUMBER_GUTTER, FOLD_GUTTER]);
+      editor.setOption("foldGutter", true);
+    } else {
+      editor.execCommand("unfoldAll");
+      editor.setOption("foldGutter", false);
+      editor.setOption("gutters", [LINENUMBER_GUTTER]);
+    }
+    editor.refresh();
+  };
+
   JR.initEditor = function () {
     var savedCode = localStorage.getItem(JR.STORAGE_KEY);
     var savedTheme = localStorage.getItem(JR.THEME_KEY);
+    var foldOn = localStorage.getItem(JR.FOLD_KEY) !== "off";
+    JR.state.fold = foldOn;
 
     var editor = CodeMirror(document.getElementById("cm-editor"), {
       value: savedCode ?? JR.defaultCode,
@@ -19,8 +43,8 @@
       autoCloseBrackets: true,
       matchBrackets: true,
       // 行号右侧留一条折叠槽：鼠标移到行号上才浮现小箭头，平时不抢视线
-      gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
-      foldGutter: true,
+      gutters: foldOn ? [LINENUMBER_GUTTER, FOLD_GUTTER] : [LINENUMBER_GUTTER],
+      foldGutter: foldOn,
       foldOptions: {
         widget: "⋯",
         rangeFinder: CodeMirror.fold.auto

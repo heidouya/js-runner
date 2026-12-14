@@ -13,6 +13,7 @@
   JR.CONSOLE_FONT_KEY = "js_runner_console_font";
   JR.LOOP_GUARD_KEY = "js_runner_loop_guard";
   JR.CONSOLE_HEIGHT_KEY = "js_runner_console_height";
+  JR.FOLD_KEY = "js_runner_fold";
 
   // 控制台高度：默认 200px，可拖动调节，80px 以下就看不见几行了
   JR.CONSOLE_HEIGHT_DEF = 200;
@@ -40,7 +41,8 @@
     runTimer: null,   // 自动运行的防抖定时器
     worker: null,     // 当前执行代码的 Worker
     slowTimer: null,  // 关闭死循环保护时，用来提示「执行太久」的计时器
-    loopGuard: false  // 死循环保护开关，默认关闭
+    loopGuard: false, // 死循环保护开关，默认关闭
+    fold: true        // 代码折叠开关，默认开启
   };
 
   // 保存文件名：年-月-日-时-分-秒.js，例如 2026-11-11-00-15-30.js

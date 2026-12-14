@@ -2427,6 +2427,31 @@ if (e.target && e.target.closest && e.target.closest(".CodeMirror-gutters")) {
 
 这里顺手 `clearMarks()` 而不是只 `return`：从正文滑进 gutter 时，上一块的颜色要立刻撤掉，否则会一直挂在那儿。
 
+### 15.6 开关：为什么撤列之前要先展开
+
+折叠槽是常驻 UI，总有人不想要。做成设置开关只需要两步——存一个标记、改两个 option：
+
+```js
+JR.setFold = function (on) {
+  if (on) {
+    editor.setOption("gutters", ["CodeMirror-linenumbers", "CodeMirror-foldgutter"]);
+    editor.setOption("foldGutter", true);
+  } else {
+    editor.execCommand("unfoldAll");     // 关键：先展开
+    editor.setOption("foldGutter", false);
+    editor.setOption("gutters", ["CodeMirror-linenumbers"]);
+  }
+  editor.refresh();
+};
+```
+
+顺序不是随便排的，两个方向各有一个约束：
+
+- **关闭时要先 `unfoldAll`。** 折叠状态是文档上的 mark，撤掉 gutter 并不会撤掉它。如果不先展开，关掉开关后会留下一段「看不见但还在」的折叠——用户既点不到箭头，也不知道内容去哪了，唯一的办法是手动再打开开关，很怪。
+- **开启时要先加列、再开 `foldGutter`。** `foldGutter` 打开时会立刻 `updateInViewport()`，给可折叠的行 `setGutterMarker`；如果这时 `gutters` 里还没有 `CodeMirror-foldgutter`，就会直接抛「No gutter named …」。关闭时反过来，先关 `foldGutter` 让它自己 `clearGutter` 干净，再撤列。
+
+另一个可感知的细节：撤掉 14px 的列之后正文会整体左移。这个位移没法避免（除非留一条空列，反而更浪费），但它只在切换那一刻发生，不影响阅读。
+
 ### 验证
 
 1. 默认代码里 `function` / `for` / `if` 三行都有小箭头，行号没被挤歪，箭头是灰的、不刺眼
@@ -2443,6 +2468,8 @@ if (e.target && e.target.closest && e.target.closest(".CodeMirror-gutters")) {
 
 7. 折叠后刷新页面，折叠状态不保留（当前只存代码和设置，不存折叠状态，属于有意为之——下次打开看到完整代码更安全）
 
+8. 设置里关掉「代码折叠」：折叠槽整列消失、已折的段落自动展开；再打开，箭头立刻回来；刷新页面后开关状态还在
+
 ### 本章 checkpoint
 
 - 知道折叠 = 找范围（rangeFinder）+ 执行（foldcode）+ 入口（foldgutter），三者分开
@@ -2450,6 +2477,7 @@ if (e.target && e.target.closest && e.target.closest(".CodeMirror-gutters")) {
 - 知道 `foldgutter.css` 只给了骨架，配色得自己补，默认的 `↔` 要换
 - 知道 `brace-fold` 要求开括号在行尾，行中的 `{` 折不了
 - 知道 gutter 里的事件会冒泡到编辑器容器，浮动高亮要主动排除这一列
+- 知道撤掉折叠列之前必须先 `unfoldAll`，否则会留下看不见的折叠内容
 
 ---
 
