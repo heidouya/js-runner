@@ -245,6 +245,17 @@
       closeSettings();
     };
 
+    // ===== 代码文件说明：默认只显示操作步骤，原因点「为什么」再展开 =====
+    var fileNote = document.getElementById("fileNote");
+    var noteToggle = document.getElementById("noteToggle");
+    if (fileNote && noteToggle) {
+      noteToggle.onclick = function () {
+        var open = fileNote.classList.toggle("open");
+        noteToggle.textContent = open ? "收起" : "为什么";
+        noteToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      };
+    }
+
     // ===== 清空确认弹窗 =====
     var clearEditorBtn = document.getElementById("clearEditor");
     var confirmMask = document.getElementById("confirmMask");

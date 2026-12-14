@@ -230,33 +230,51 @@
       background: #eee;
     }
     .settings-body {
-      padding: 2px 16px 16px;
+      padding: 0 16px 14px;
+      max-height: calc(100vh - 120px);
+      overflow-y: auto;
+    }
+    /* 设置按「外观 / 编辑行为 / 运行与文件」分三组：组标题很轻，组之间一条细线，
+       行与行之间靠留白分隔。不引入左侧导航——一共七项，都该一眼看见 */
+    .setting-group + .setting-group {
+      margin-top: 2px;
+      border-top: 1px solid #2a2a2a;
+    }
+    body.light-mode .setting-group + .setting-group {
+      border-color: #ececec;
+    }
+    .setting-group-title {
+      padding-top: 12px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: #7a7a7a;
+    }
+    body.light-mode .setting-group-title {
+      color: #8a8a8a;
     }
     .setting-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 16px 0;
-      border-bottom: 1px solid #2a2a2a;
-    }
-    body.light-mode .setting-row {
-      border-color: #eee;
+      padding: 11px 0;
     }
     .setting-row:last-child {
-      border-bottom: none;
+      padding-bottom: 12px;
     }
     .setting-label {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
       font-size: 15px;
     }
     .setting-desc {
       font-size: 12px;
+      line-height: 1.55;
       color: #8f8f8f;
     }
-    /* 代码文件那行下面的补充说明：整行铺开，不动上面按钮的排布 */
+    /* 代码文件那行下面的补充说明：操作步骤常驻一行，原因点「为什么」再看 */
     .setting-note {
       margin: 0;
       padding: 0 0 14px;
@@ -264,8 +282,40 @@
       line-height: 1.65;
       color: #8f8f8f;
     }
+    .setting-note-line {
+      margin: 0;
+    }
+    .note-toggle {
+      margin-left: 4px;
+      padding: 0;
+      border: none;
+      background: none;
+      font-size: 12px;
+      line-height: 1.65;
+      color: rgba(74, 222, 128, 0.85);
+      text-decoration: underline dotted;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .note-toggle:hover {
+      color: rgba(74, 222, 128, 1);
+    }
+    body.light-mode .note-toggle {
+      color: #208838;
+    }
+    .setting-note-extra {
+      display: none;
+      margin: 5px 0 0;
+      color: #7b7b7b;
+    }
+    .setting-note.open .setting-note-extra {
+      display: block;
+    }
     body.light-mode .setting-note {
       color: #777;
+    }
+    body.light-mode .setting-note-extra {
+      color: #888;
     }
     body.light-mode .setting-desc {
       color: #777;

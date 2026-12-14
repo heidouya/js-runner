@@ -106,86 +106,105 @@
         <button id="closeSettings" class="icon-btn" title="关闭">✕</button>
       </div>
       <div class="settings-body">
-        <div class="setting-row">
-          <div class="setting-label">
-            编辑器字体大小
-            <span class="setting-desc">代码区字号，12–48 px</span>
+        <div class="setting-group">
+          <div class="setting-group-title">外观</div>
+          <div class="setting-row">
+            <div class="setting-label">
+              编辑器字体大小
+              <span class="setting-desc">代码区字号，12–48 px</span>
+            </div>
+            <div class="stepper">
+              <button class="step-btn" id="editorFontMinus" title="减小字号">−</button>
+              <span class="step-value" id="editorFontValue">25px</span>
+              <button class="step-btn" id="editorFontPlus" title="增大字号">+</button>
+            </div>
           </div>
-          <div class="stepper">
-            <button class="step-btn" id="editorFontMinus" title="减小字号">−</button>
-            <span class="step-value" id="editorFontValue">25px</span>
-            <button class="step-btn" id="editorFontPlus" title="增大字号">+</button>
+          <div class="setting-row">
+            <div class="setting-label">
+              控制台字体大小
+              <span class="setting-desc">输出区字号，10–28 px</span>
+            </div>
+            <div class="stepper">
+              <button class="step-btn" id="consoleFontMinus" title="减小字号">−</button>
+              <span class="step-value" id="consoleFontValue">14px</span>
+              <button class="step-btn" id="consoleFontPlus" title="增大字号">+</button>
+            </div>
           </div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            控制台字体大小
-            <span class="setting-desc">输出区字号，10–28 px</span>
-          </div>
-          <div class="stepper">
-            <button class="step-btn" id="consoleFontMinus" title="减小字号">−</button>
-            <span class="step-value" id="consoleFontValue">14px</span>
-            <button class="step-btn" id="consoleFontPlus" title="增大字号">+</button>
-          </div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            死循环保护
-            <span class="setting-desc">开启后循环卡住 1 秒即判定死循环并报出行号；关闭时只在超过 5 秒时提示</span>
-          </div>
-          <div class="setting-actions">
-            <label class="switch" title="死循环保护">
-              <input type="checkbox" id="loopGuardToggle">
-              <span class="switch-slider"></span>
-            </label>
-          </div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            代码折叠
-            <span class="setting-desc">行号右侧显示小箭头，点一下收起整段代码；关闭后这一列不再出现</span>
-          </div>
-          <div class="setting-actions">
-            <label class="switch" title="代码折叠">
-              <input type="checkbox" id="foldToggle" checked>
-              <span class="switch-slider"></span>
-            </label>
+          <div class="setting-row">
+            <div class="setting-label">
+              编辑器主题
+              <span class="setting-desc" id="themeDesc">当前：暗黑</span>
+            </div>
+            <div class="setting-actions">
+              <button id="toggleTheme">切换浅色/暗黑</button>
+            </div>
           </div>
         </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            修改后自动运行
-            <span class="setting-desc">关闭后修改代码不再自动执行</span>
+
+        <div class="setting-group">
+          <div class="setting-group-title">编辑行为</div>
+          <div class="setting-row">
+            <div class="setting-label">
+              代码折叠
+              <span class="setting-desc">行号右侧箭头，点一下收起整段</span>
+            </div>
+            <div class="setting-actions">
+              <label class="switch" title="代码折叠">
+                <input type="checkbox" id="foldToggle" checked>
+                <span class="switch-slider"></span>
+              </label>
+            </div>
           </div>
-          <div class="setting-actions">
-            <label class="switch" title="修改后自动运行">
-              <input type="checkbox" id="autoRunToggle" checked>
-              <span class="switch-slider"></span>
-            </label>
-          </div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            编辑器主题
-            <span class="setting-desc" id="themeDesc">当前：暗黑</span>
-          </div>
-          <div class="setting-actions">
-            <button id="toggleTheme">切换浅色/暗黑</button>
-          </div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            代码文件
-            <span class="setting-desc">导入本地 .js 文件，或把当前代码按当前时间命名保存</span>
-          </div>
-          <div class="setting-actions">
-            <button id="importJs">导入JS</button>
-            <button id="saveJs">导出JS</button>
-            <input type="file" id="fileInput" accept=".js">
+          <div class="setting-row">
+            <div class="setting-label">
+              修改后自动运行
+              <span class="setting-desc">关闭后改代码不再执行</span>
+            </div>
+            <div class="setting-actions">
+              <label class="switch" title="修改后自动运行">
+                <input type="checkbox" id="autoRunToggle" checked>
+                <span class="switch-slider"></span>
+              </label>
+            </div>
           </div>
         </div>
-        <!-- 保存时的浏览器确认是 .js 类型触发的，不是报错，先说清楚省得用户发慌 -->
-        <p class="setting-note">注意：.js 属于可执行脚本类型，系统会对它额外把关。导出时浏览器会弹一次确认，点“保存”即可；若双击导出后的文件提示“来自网络”，右键 → 属性 → 勾选“解除锁定”，就不会再被拦。</p>
+
+        <div class="setting-group">
+          <div class="setting-group-title">运行与文件</div>
+          <div class="setting-row">
+            <div class="setting-label">
+              死循环保护
+              <span class="setting-desc">循环卡住 1 秒报行号；关闭改为 5 秒提示</span>
+            </div>
+            <div class="setting-actions">
+              <label class="switch" title="死循环保护">
+                <input type="checkbox" id="loopGuardToggle">
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              代码文件
+              <span class="setting-desc">导入本地 .js，或按时间命名导出</span>
+            </div>
+            <div class="setting-actions">
+              <button id="importJs">导入JS</button>
+              <button id="saveJs">导出JS</button>
+              <input type="file" id="fileInput" accept=".js">
+            </div>
+          </div>
+          <!-- 保存时的浏览器确认是 .js 类型触发的，不是报错。
+               操作步骤留在外面，原因收进「为什么」里，省得常驻五行字 -->
+          <div class="setting-note" id="fileNote">
+            <p class="setting-note-line">
+              注意：导出时会弹一次确认，点“保存”即可；双击提示“来自网络”时，右键 → 属性 → 勾选“解除锁定”。<button type="button" class="note-toggle" id="noteToggle" aria-expanded="false">为什么</button>
+            </p>
+            <p class="setting-note-extra">
+              .js 属于可执行脚本类型，系统会对它额外把关，所以浏览器保存和 Windows 打开时都会多问一次。
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   </div>
