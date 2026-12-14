@@ -88,8 +88,9 @@
       document.documentElement.style.setProperty("--console-font-size", consoleFontSize + "px");
       editorFontValueEl.textContent = editorFontSize + "px";
       consoleFontValueEl.textContent = consoleFontSize + "px";
-      // 字号变化后重算 CodeMirror 的行高与渲染尺寸
+      // 字号变化后重算 CodeMirror 的行高与渲染尺寸，末尾留白是按行高算的，跟着一起调
       if (JR.state.editor) JR.state.editor.refresh();
+      if (JR.updateTail) JR.updateTail();
     }
 
     function stepFont(target, delta) {

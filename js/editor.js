@@ -90,12 +90,26 @@
       wrapper.style.setProperty("--cm-tail", tailBase + tailExtra + "px");
     };
 
+    // 真实行高：优先量 CodeMirror 自己记的行间距（大字号下 defaultTextHeight()
+    // 会比实际排出来的矮一两像素），行太少就退回它的默认值
+    var lineHeight = function () {
+      var lh = editor.defaultTextHeight() || 20;
+      if (editor.lineCount() > 3) {
+        var gap = editor.heightAtLine(3, "local") - editor.heightAtLine(2, "local");
+        if (gap > 4) lh = gap;
+      }
+      return lh;
+    };
+
     var measureTail = function (immediate) {
       var h = wrapper.clientHeight;
       if (!h) return;
-      // 留白按编辑器高度的 95% 算，差不多一整屏：滚到底时最后一行基本贴到顶部，
-      // 又不会卡在刚满一屏的临界值上
-      var base = Math.max(100, Math.round(h * 0.95));
+      // 留白按「视口高 − 三行高」算，不用百分比：要让滚到底时顶部还留着代码，
+      // 该扣掉的是行高，而行高跟着字号走（12–48px），百分比跟不上。
+      // 减三行而不是两行：大字号下 CodeMirror 记的总高会多出约一行，减三行能保证
+      // 滚到最深时至少还有一行完整露在顶部（默认字号下大约剩两行）
+      var lh = lineHeight();
+      var base = Math.max(100, Math.round(h - 3 * lh));
       if (base === tailBase) return;
       tailBase = base;
       applyTail();
@@ -108,6 +122,12 @@
           editor.refresh();
         }, 120);
       }
+    };
+
+    // 留白跟着行高走，改字号之后要重算一次：
+    // 编辑器容器尺寸没变，ResizeObserver 不会触发，得由设置面板叫一声
+    JR.updateTail = function () {
+      measureTail(true);
     };
 
     // 折叠/展开让内容变矮后，浏览器会把滚动条往下压，视野就跟着跳。
