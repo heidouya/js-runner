@@ -87,7 +87,9 @@
       return a.line - b.line || a.ch - b.ch;
     };
     var rangeHas = function (r, p) {
-      return cmpPos(r.from, p) <= 0 && cmpPos(p, r.to) <= 0;
+      // 按行判断，不按字符：光标停在 `function f() {` 的行首（{ 的左边）时也该算在这一块里，
+      // 否则点着行号就能折、停在行首反而折不了，很难解释
+      return r.from.line <= p.line && p.line <= r.to.line;
     };
     var sameRange = function (a, b) {
       return cmpPos(a.from, b.from) === 0 && cmpPos(a.to, b.to) === 0;
