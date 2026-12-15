@@ -10,6 +10,7 @@
   JR.initHint();
   JR.initBlockHighlight(JR.state.editor);
   JR.initSettings();
+  JR.initOutline();
   JR.initFormat();
 
   // 打开页面先跑一次，让默认示例的输出立刻可见

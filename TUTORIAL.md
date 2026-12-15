@@ -59,16 +59,18 @@ Worker 内部（独立线程）
 
 ```
 js-runner/
-├── index.html            ← 页面骨架：HTML 结构 + 脚本引用（138 行）
+├── index.html            ← 页面骨架：HTML 结构 + 脚本引用（292 行）
 ├── css/
-│   └── style.css         ← 全部样式：暗色/亮色主题、弹窗、移动端 @media、滚动条
-├── js/                   ← 按功能拆分的 8 个脚本，普通 <script defer> 按顺序加载
+│   └── style.css         ← 全部样式：暗色/亮色主题、弹窗、浮层、移动端 @media、滚动条
+├── js/                   ← 按功能拆分的 10 个脚本，普通 <script defer> 按顺序加载
 │   ├── core.js           ← 常量、JR.state、文件名工具
 │   ├── console.js        ← 控制台输出区
 │   ├── runner.js         ← Worker 执行、循环插桩（死循环定位）、5 秒提示、自动运行防抖
-│   ├── editor.js         ← CodeMirror 初始化、内容持久化
+│   ├── editor.js         ← CodeMirror 初始化、内容持久化、折叠快捷键、末尾留白
 │   ├── hint.js           ← 补全触发、声明名收集、成员提示
+│   ├── blockhi.js        ← 左侧竖线标出光标所在块
 │   ├── settings.js       ← 设置弹窗、主题、字号、导入导出、清空确认
+│   ├── outline.js        ← 函数大纲：语法树取函数、浮层渲染、跳转
 │   ├── format.js         ← Prettier 加载与格式化
 │   └── main.js           ← 初始化编排
 ├── lib/                  ← 本地化的第三方依赖
@@ -83,9 +85,9 @@ js-runner/
 
 拆分前 `index.html` 是 1305 行（内联 `<style>` 420 行 + 一个 `<script type="module">` 758 行）。拆完后：
 
-1. `index.html` 只剩 HTML 结构和引用：`<link href="css/style.css">` + 8 个 `<script defer src="js/…">`
-2. 样式全在 `css/style.css`，业务逻辑按功能分到 `js/` 下 8 个文件
-3. 每个 JS 文件都是一个 IIFE，只往 `window.JR` 上挂东西，互相之间靠这个命名空间通信，加载顺序 core → console → runner → editor → hint → settings → format → main
+1. `index.html` 只剩 HTML 结构和引用：`<link href="css/style.css">` + 10 个 `<script defer src="js/…">`
+2. 样式全在 `css/style.css`，业务逻辑按功能分到 `js/` 下 10 个文件
+3. 每个 JS 文件都是一个 IIFE，只往 `window.JR` 上挂东西，互相之间靠这个命名空间通信，加载顺序 core → console → runner → editor → hint → blockhi → settings → outline → format → main
 
 为什么用普通 `<script defer>` 而不是继续用 `<script type="module">`：`file://` 双击打开时 module 脚本会因为 origin 为 `null` 被 CORS 拦掉，整页脚本都不执行；普通脚本没有这个限制，实测双击场景下编辑器、补全、格式化全部正常。
 
@@ -135,6 +137,7 @@ lib/acorn/
 | 14 | 看清代码块范围 | 文档补充：光标所在块用左侧竖线标出 |
 | 15 | 代码折叠 | 行号右侧加折叠槽，支持按块收起 / 展开 |
 | 16 | 末尾留白 | 编辑器底部留出可滚动的空白，折叠时视野不跳 |
+| 17 | 函数大纲 | 工具栏加函数大纲浮层，用语法树列出函数并跳转 |
 
 ---
 
@@ -2799,6 +2802,135 @@ var holdView = function () {
 
 ---
 
+## 第 17 章 · 函数大纲：用语法树做目录
+
+### 17.1 找函数只能靠滚
+
+代码一过两百行，找 `bark` 得先在编辑器里试搜索、或者滚着看——而「这文件里有哪些函数」这件事，代码里其实写得明明白白。这一章就把它列出来：工具栏一个按钮，点开是当前文件全部函数、类和方法，带层级、参数、行号，敲名字或按方向键就能跳过去。
+
+先说清楚不做什么：不做代码缩略图（minimap）。CM5 没有现成的 minimap，自己画要同时对齐折叠、字号、末尾留白三套高度，维护成本远超它能提供的信息——这个工具的文件通常一屏就看掉大半，缩略图帮不上忙。同样，滚动条上的函数刻度也先不做，属于同一份数据的第二个视图，等真有人需要再说。
+
+### 17.2 名字只能从语法树里拿
+
+正则扫 `function ` 既会把字符串、注释里的算进去，又会漏掉箭头函数和对象方法。第 9 章已经把 acorn 放进来了，这里直接复用，只是这次要的是**位置**，所以要打开 `locations`：
+
+```js
+var ast = acorn.parse(code, { ecmaVersion: "latest", locations: true });
+```
+
+然后递归遍历，只有三类节点算「一条」：
+
+- `FunctionDeclaration` / `FunctionExpression` / `ArrowFunctionExpression`：函数
+- `ClassDeclaration` / `ClassExpression`：类
+- 类里的 `MethodDefinition`、对象字面量里的 `Property`：方法（它们的 `value` 本身也是函数节点）
+
+难点是**匿名函数没有名字**，名字藏在父节点里。所以遍历时带一个「这个节点是被赋给谁的」参数：
+
+```js
+function nameFromParent(parent, key) {
+  if (parent.type === "VariableDeclarator" && key === "init") return parent.id.name;           // const f = () => {}
+  if (parent.type === "Property" && key === "value") return keyName(parent);                  // { f() {} }
+  if (parent.type === "MethodDefinition" && key === "value") return keyName(parent);           // class A { f() {} }
+  if (parent.type === "AssignmentExpression" && key === "right") return flatName(parent.left); // api.get = function () {}
+}
+```
+
+`setTimeout(function () { … })` 这种真匿名的，名字是空的，**不列**——列出来一屏全是 `function()`，反而更难找；但遍历不跳过它，里面的具名函数照样收得进去。
+
+层级用「进了函数就 +1」算，渲染成左内边距，和代码里的嵌套对齐。参数只取形状（`(a, b = …)`），不展开默认值——大纲要的是认出是谁，不是完整签名。
+
+### 17.3 是浮层，不是弹窗
+
+设置是模态弹窗（遮罩 + 居中），大纲不能这样：它要和写代码同时发生，弹窗一挡就没法对照。所以做成挂在按钮下面的绝对定位浮层，`.outline-wrap` 当定位上下文，`top: calc(100% + 8px); right: 0`。
+
+窄屏（≤560px）时按钮已经贴到右边缘，右对齐会顶出屏幕，换一套：`position: fixed`、左右各 8px 贴满，`top` 用 JS 按按钮的 `rect.bottom + 8` 算。
+
+还有一处必须写对：列表要能自己滚，又不能把面板撑到控制台上。
+
+```css
+.outline-panel { display: flex; flex-direction: column; max-height: calc(100vh - 120px); }
+.outline-list  { flex: 0 1 auto; min-height: 0; max-height: calc(100vh - 240px); overflow-y: auto; }
+```
+
+`min-height: 0` 是关键：flex 子项默认最小高度按内容算，不给 0 的话列表永远不会压下去、也不会出滚动条。
+
+### 17.4 四个交互决定
+
+1. **打开就选中光标所在的函数。** 用户点大纲，多半是「我在这段代码里」。所以不选第一条，而是选「起始行不晚于光标行」里最靠后的那个——最内层那个，和折叠判断「当前块」是同一套逻辑。
+2. **选中项滚到列表中间，键盘移动只滚必要的距离。** 两者都自己算 `list.scrollTop`，不用 `scrollIntoView`：那个会把整个页面一起滚，浮层里用它会出现「点一下大纲，页面跳了」的怪现象。
+3. **用 `mousedown` 关面板，不用 `click`。** 监听挂 `window` 捕获阶段，目标不在面板/按钮里就收起。用 mousedown 的好处是「收起」和「那一下落到编辑器上」是同一次操作，用户想接着写不会白点一下。
+4. **内容一变就收起。** 行号是解析那一刻的，用户一改代码就过期。与其留一个说着旧数字的列表，不如收起来。
+
+搜索框打开即聚焦并全选，直接打字就是筛选（不分大小写、按包含匹配）；`↑↓` 移动（到两端绕圈）、`Enter` 跳、`Esc` 收起并把焦点还给编辑器。
+
+### 17.5 跳转的两个细节
+
+```js
+// 1. 目标行被折叠藏起来了，先展开——不然光标落在看不见的地方
+for (i = 0; i < marks.length; i++) {
+  if (marks[i].__isFold && range.from.line <= line && line <= range.to.line) marks[i].clear();
+}
+editor.refresh();   // 展开后高度变了，得重排再量位置
+
+// 2. 别贴顶：把目标行放到视口上三分之一
+close(false);
+editor.setCursor({ line: line, ch: 0 });
+var info = editor.getScrollInfo();
+editor.scrollTo(null, Math.max(0, editor.heightAtLine(line, "local") - info.clientHeight * 0.3));
+editor.focus();
+```
+
+留三成视口是有讲究的：跳到函数开头，人马上要往下读，上方不留白显得挤，贴顶又不知道「上面还有什么」。
+
+### 17.6 快捷键为什么不是 Ctrl+Shift+O
+
+VS Code 用的是 `Ctrl+Shift+O`，但浏览器里这个组合被 Chrome 抢去开书签管理器了，页面拦不住——按下去会跳走，比没有快捷键更糟。所以用 `Alt+O`：浏览器没占，输入法也不会把它当字符。监听照 15.8 节的教训挂在 `window` 捕获阶段，`preventDefault + stopPropagation` 之后再动手。
+
+### 17.7 顺手修掉的折叠 bug
+
+做这个功能时发现：光标停在 `class Dog {` 的**行首**按 `Ctrl+Shift+[` 折不动，必须挪到 `{` 后面。原因是 15.9 那套「找光标所在的块」按字符位置判包含：
+
+```js
+// 之前：range.from 是 { 之后的位置，光标在行首时 from > cur，块被排除
+return cmpPos(r.from, p) <= 0 && cmpPos(p, r.to) <= 0;
+```
+
+改成按行判：
+
+```js
+return r.from.line <= p.line && p.line <= r.to.line;
+```
+
+一行之内不管光标停在哪都算在这一块里，和「点行号就能折」的直觉一致。
+
+### 验证
+
+1. 一段含 `function f`、嵌套函数、`const g = () => {}`、对象方法、类方法的代码，点按钮：条目按行号顺序出现，嵌套的有缩进，行号与代码一致
+2. 光标放进某个 `if` 里再点开：默认选中包住它的那个函数
+3. 输入 `bar`：只剩匹配项；清空恢复全部；输入一个不存在的名字：显示「没有匹配的函数」
+4. `↑↓` 循环移动，列表跟着滚但整页不跳（`document.documentElement.scrollTop` 不变）
+5. `Enter`：面板收起、光标落在函数第一行、函数位于视口上部约三分之一、焦点在编辑器
+6. 先折叠一个类，再跳到类里的方法：折叠自动展开，光标看得见
+7. 改一个字符：面板自动收起
+8. 点面板外面：收起，且那一下落到编辑器里（光标跟着过去）
+9. 空代码或只有语句：显示「这段代码里没有函数」；代码有语法错误：顶部出现一行提示，同时仍列出能认出的函数
+10. 深浅主题各看一遍；窄屏（<560px）下面板贴满左右两边、从按钮下方展开
+11. `Alt+O` 能开关；`Esc` 关闭后焦点回到编辑器
+12. 光标停在 `class X {` 行首按 `Ctrl+Shift+[`：能折
+
+### 本章 checkpoint
+
+- 知道匿名函数的名字要靠父节点推：`VariableDeclarator` / `Property` / `MethodDefinition` / `AssignmentExpression` 四种来源
+- 知道真匿名回调不列、但不跳过（里面可能还有具名函数）
+- 知道浮层用绝对定位、窄屏换 fixed，`top` 要按按钮的 `rect.bottom` 算
+- 知道 flex 子项要 `min-height: 0` 才会滚动
+- 知道浮层里滚动要用 `list.scrollTop`，别用 `scrollIntoView`（它会滚整页）
+- 知道用 `mousedown` 关浮层比 `click` 手感好（那一下还能落到目标上）
+- 知道 `Ctrl+Shift+O` 被浏览器占着，`Alt+O` 才拦得住
+- 知道范围判断按行比按字符更符合直觉
+
+---
+
 ## 附录 A · 自测清单
 
 不提供答案，自己在项目里验证。全过说明真的读懂了。
@@ -2830,6 +2962,11 @@ var holdView = function () {
 14. 一次干净刷新（未命中缓存）除了 `index.html` 还有几个请求？
 15. 第二次刷新这些请求还会走网络吗？看响应头的哪个字段能确认？
 16. 把 Prettier 改成动态 `import()` 后，请求数变成多少？代价是什么？
+
+**大纲**
+17. 写一个 `setTimeout(function () { function inner() {} }, 0)`：大纲里有几条？哪条没出现，为什么？
+18. 打开大纲后改一个字符，面板会怎样？为什么不做成自动更新行号？
+19. `Ctrl+Shift+O` 和 `Alt+O`，哪个能拦得住？差别在哪？
 
 ---
 
@@ -2864,6 +3001,14 @@ var holdView = function () {
 | 点了保存后页面毫无反应 | picker 没有下载提示，等待期完全静默 | 13 |
 | 拖动改高度时越拖越受限 | 拿元素当前的 `top` 算上限，它自己也在变 | 13 |
 | 拖动后编辑器光标错位 | 容器尺寸变了没调 `refresh()` | 13 |
+| 光标停在 `class X {` 行首折不动 | 范围判断按字符，而 `{` 在行尾 | 15 / 17 |
+| 局部折叠快捷键完全没反应 | CM5 用 `event.key` 拼键名，Shift 下 `[` 变成 `{`；监听也不该挂 wrapper | 15 |
+| 折叠后视野整屏往下掉 | `scrollTop` 被夹到新的最大值 | 16 |
+| 留白越折越大 | 补留白前没退回基础值 | 16 |
+| `Ctrl+Shift+O` 按下去打开书签管理器 | 浏览器保留组合键，页面拦不住 | 17 |
+| 点开大纲整页一起滚 | 浮层里用了 `scrollIntoView` | 17 |
+| 大纲列表撑破面板、不出滚动条 | flex 子项缺 `min-height: 0` | 17 |
+| 大纲行号对不上代码 | 解析后改了内容没收起面板 | 17 |
 
 ---
 
