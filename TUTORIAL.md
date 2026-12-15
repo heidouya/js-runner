@@ -2551,6 +2551,37 @@ JR.setFold = function (on) {
 
 另一个可感知的细节：撤掉 14px 的列之后正文会整体左移。这个位移没法避免（除非留一条空列，反而更浪费），但它只在切换那一刻发生，不影响阅读。
 
+### 15.7 快捷键有，但得让人发现
+
+四个命令早就绑上了（`Ctrl+Shift+[` / `]` 收放光标所在块，`Ctrl+Alt+[` / `]` 全部收放），但根本没被发现——用户在这个项目上用了好几版，还是问「能不能加个折叠快捷键」。**功能不存在是产品问题，功能存在但没人知道是设计问题**，后者更常见。
+
+CM 的折叠槽是它自己渲染的，没有「渲染完这一行」的钩子，也没法在 option 里加 `title`。能用的两个时机：
+
+```js
+// 1. 鼠标移进这一列时按 class 补 title —— 浏览器要停半秒才弹提示，够用
+wrapper.addEventListener("mouseover", (e) => {
+  setFoldTitle(e.target);
+  if (e.target.parentNode) setFoldTitle(e.target.parentNode);
+}, true);
+
+function setFoldTitle(el) {
+  if (!el || !el.classList) return;
+  if (el.classList.contains("CodeMirror-foldgutter-open")) el.title = "收起这一段（Ctrl+Shift+[）";
+  else if (el.classList.contains("CodeMirror-foldgutter-folded")) el.title = "展开这一段（Ctrl+Shift+]）";
+}
+```
+
+```js
+// 2. 折过之后 class 从 open 变 folded，title 得跟着换，不然说的是反的
+var scheduleHold = function () {
+  requestAnimationFrame(() => { holdView(); refreshFoldTitles(); });
+};
+```
+
+第二点是容易被忽略的 bug 来源：鼠标停在箭头上点一下，那一行从 `open` 变成 `folded`，元素是同一个 DOM（只换了 class），`title` 不会自己更新——手快的用户会看到「收起这一段」的提示，点完却变成了展开。所以折叠事件里要把可见的标记全部重设一遍。
+
+设置面板那行说明也补上了快捷键。这里有个排版细节：`Ctrl+Alt+[ / ]` 如果允许在中间折行，会断成「Ctrl+Alt+[ /」+「]」，很难看，所以用 `<span class="kbd">` 包起来配 `white-space: nowrap`。
+
 ### 验证
 
 1. 默认代码里 `function` / `for` / `if` 三行都有小箭头，行号没被挤歪，箭头是灰的、不刺眼
@@ -2569,6 +2600,12 @@ JR.setFold = function (on) {
 
 8. 设置里关掉「代码折叠」：折叠槽整列消失、已折的段落自动展开；再打开，箭头立刻回来；刷新页面后开关状态还在
 
+9. 鼠标停在任意小箭头上，半秒后浮出提示「收起这一段（Ctrl+Shift+[）」；点一下收起来，鼠标不动再停一会儿，提示变成「展开这一段（Ctrl+Shift+]）」
+
+10. 光标停在某个 `if` 块里按 `Ctrl+Shift+[`：只折这一段；再按 `Ctrl+Shift+]` 展开
+
+11. 设置面板「代码折叠」那行说明里的两段快捷键完整显示，不会在中间折行
+
 ### 本章 checkpoint
 
 - 知道折叠 = 找范围（rangeFinder）+ 执行（foldcode）+ 入口（foldgutter），三者分开
@@ -2577,6 +2614,8 @@ JR.setFold = function (on) {
 - 知道 `brace-fold` 要求开括号在行尾，行中的 `{` 折不了
 - 知道 gutter 里的事件会冒泡到编辑器容器，浮动高亮要主动排除这一列
 - 知道撤掉折叠列之前必须先 `unfoldAll`，否则会留下看不见的折叠内容
+- 知道折叠槽没有渲染钩子，提示只能靠 `mouseover` 补 + 折叠后重设（class 变了 title 不会自己更新）
+- 知道「功能有但没人发现」要用就近提示解决，不是再加一套快捷键
 
 ---
 

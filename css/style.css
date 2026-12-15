@@ -285,6 +285,14 @@
       line-height: 1.55;
       color: #8f8f8f;
     }
+    /* 快捷键片段不许在中间折行，不然「Ctrl+Alt+[ /」掉到下一行很难看 */
+    .setting-desc .kbd {
+      white-space: nowrap;
+      color: #a0a0a0;
+    }
+    body.light-mode .setting-desc .kbd {
+      color: #666;
+    }
     /* 代码文件那行下面的补充说明：操作步骤常驻一行，原因点「为什么」再看 */
     .setting-note {
       margin: 0;

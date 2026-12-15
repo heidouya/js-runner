@@ -210,6 +210,32 @@
       }
     };
 
+    // 折叠槽上的小箭头没有提示，鼠标停上去看不出能按、更看不出有快捷键。
+    // 折叠槽是 CM 自己渲染的，没有钩子，就按 class 补 title
+    var setFoldTitle = function (el) {
+      if (!el || !el.classList) return;
+      if (el.classList.contains("CodeMirror-foldgutter-open")) {
+        el.title = "收起这一段（Ctrl+Shift+[）";
+      } else if (el.classList.contains("CodeMirror-foldgutter-folded")) {
+        el.title = "展开这一段（Ctrl+Shift+]）";
+      }
+    };
+    var refreshFoldTitles = function () {
+      var list = wrapper.querySelectorAll(
+        ".CodeMirror-foldgutter-open, .CodeMirror-foldgutter-folded"
+      );
+      for (var i = 0; i < list.length; i++) setFoldTitle(list[i]);
+    };
+    // 鼠标移进折叠槽时补一次：浏览器要停半秒才弹提示，这时候补得上
+    wrapper.addEventListener(
+      "mouseover",
+      function (e) {
+        setFoldTitle(e.target);
+        if (e.target.parentNode) setFoldTitle(e.target.parentNode);
+      },
+      true
+    );
+
     // 折叠事件是在 CodeMirror 还没排完版的时候发出的，高度量不准，
     // 等下一帧再对位就不会算错
     var holdFrame = null;
@@ -218,6 +244,8 @@
       holdFrame = requestAnimationFrame(function () {
         holdFrame = null;
         holdView();
+        // 折过之后箭头的 class 从 open 变 folded，提示文案跟着换
+        refreshFoldTitles();
       });
     };
 
