@@ -56,10 +56,6 @@
         "Ctrl-Space": "autocomplete",
         "Ctrl-/": "toggleComment",
         "Cmd-/": "toggleComment",
-        "Ctrl-Shift-[": "fold",
-        "Ctrl-Shift-]": "unfold",
-        "Ctrl-Alt-[": "foldAll",
-        "Ctrl-Alt-]": "unfoldAll",
         "Tab": function (cm) {
           if (cm.somethingSelected()) {
             cm.indentSelection("add");
@@ -81,6 +77,37 @@
     // CodeMirror 的滚动高度是它自己算的（内容高 + .CodeMirror-lines 的上下内边距），
     // 所以改完留白要 refresh 一次让它重新量。
     var wrapper = editor.getWrapperElement();
+
+    // ===== 折叠快捷键 =====
+    // 不能用 extraKeys 里的 "Ctrl-Shift-["：按住 Shift 时浏览器给的 event.key 是 "{"，
+    // CM 拿到的名字就成了 "Shift-Ctrl-{"，跟 "Ctrl-Shift-[" 永远对不上，所以局部折叠一直按不出来
+    // （Ctrl-Alt-[ 之所以好使，是因为 Alt 不改变字符）。改用 e.code 认物理键，
+    // 不管 Shift 有没有按下、键盘布局是什么，左右方括号都认得出来。
+    // 监听挂在 window 的捕获阶段：CM 的输入框自己也在 keydown 上做事，
+    // 挂在 wrapper 上抢不到这两个键，挂在 window 上先一步接管，再用 contains 限定只在编辑器里生效
+    window.addEventListener(
+      "keydown",
+      function (e) {
+        if (!wrapper.contains(e.target)) return;
+        if (!(e.ctrlKey || e.metaKey)) return;
+        var code = e.code;
+        var isLeft = code === "BracketLeft" || (!code && (e.key === "[" || e.key === "{"));
+        var isRight = code === "BracketRight" || (!code && (e.key === "]" || e.key === "}"));
+        if (!isLeft && !isRight) return;
+        var cmd = null;
+        if (e.shiftKey && !e.altKey) {
+          cmd = isLeft ? "fold" : "unfold";
+        } else if (e.altKey && !e.shiftKey) {
+          cmd = isLeft ? "foldAll" : "unfoldAll";
+        }
+        if (!cmd) return;
+        // 吃掉这次按键，否则 "{" 会被打进正文，CM 自己也可能再折一次（两次折叠会互相抵消）
+        e.preventDefault();
+        e.stopPropagation();
+        editor.execCommand(cmd);
+      },
+      true
+    );
     var tailBase = 0; // 基础留白，跟着编辑器视口高度变
     var tailExtra = 0; // 折叠时临时加厚，让视野别被顶下去
     var lastTop = 0; // 折叠前记下的滚动位置
@@ -226,10 +253,12 @@
       );
       for (var i = 0; i < list.length; i++) setFoldTitle(list[i]);
     };
-    // 鼠标移进折叠槽时补一次：浏览器要停半秒才弹提示，这时候补得上
-    wrapper.addEventListener(
+    // 鼠标移进折叠槽时补一次：浏览器要停半秒才弹提示，这时候补得上。
+    // 同样挂 window 捕获阶段（挂在 wrapper 上收不到 CM 内部元素的事件），只认编辑器里的那一下
+    window.addEventListener(
       "mouseover",
       function (e) {
+        if (!wrapper.contains(e.target)) return;
         setFoldTitle(e.target);
         if (e.target.parentNode) setFoldTitle(e.target.parentNode);
       },
@@ -253,9 +282,14 @@
       lastTop = editor.getScrollInfo().top;
     };
     // 折叠的入口就两种：点行号右边的小箭头、按快捷键，都在 mousedown/keydown 之后动手，
-    // 所以在这里先记下滚动位置，来得及
-    wrapper.addEventListener("mousedown", snapshotTop, true);
-    wrapper.addEventListener("keydown", snapshotTop, true);
+    // 所以在这里先记下滚动位置，来得及。和折叠快捷键一样挂在 window 捕获阶段，
+    // 只认落在编辑器里的那一下，点工具栏、点设置面板都不动它
+    window.addEventListener("mousedown", function (e) {
+      if (wrapper.contains(e.target)) snapshotTop();
+    }, true);
+    window.addEventListener("keydown", function (e) {
+      if (wrapper.contains(e.target)) snapshotTop();
+    }, true);
     editor.on("fold", scheduleHold);
     editor.on("unfold", scheduleHold);
 

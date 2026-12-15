@@ -2559,7 +2559,9 @@ CM 的折叠槽是它自己渲染的，没有「渲染完这一行」的钩子�
 
 ```js
 // 1. 鼠标移进这一列时按 class 补 title —— 浏览器要停半秒才弹提示，够用
-wrapper.addEventListener("mouseover", (e) => {
+//    监听挂在 window 的捕获阶段，再用 contains 把范围收回到编辑器（为什么不能挂 wrapper 见 15.8）
+window.addEventListener("mouseover", (e) => {
+  if (!wrapper.contains(e.target)) return;
   setFoldTitle(e.target);
   if (e.target.parentNode) setFoldTitle(e.target.parentNode);
 }, true);
@@ -2605,6 +2607,29 @@ var scheduleHold = function () {
 10. 光标停在某个 `if` 块里按 `Ctrl+Shift+[`：只折这一段；再按 `Ctrl+Shift+]` 展开
 
 11. 设置面板「代码折叠」那行说明里的两段快捷键完整显示，不会在中间折行
+
+### 15.8 为什么 `Ctrl+Shift+[` 按不出来
+
+快捷键早就写在 `extraKeys` 里，`Ctrl+Alt+[` 一按就折，偏偏 `Ctrl+Shift+[` 完全没反应。两个坑叠在一起：
+
+**坑一：CM 的按键名不是键盘上印的那个。** CM 把一次按键拼成 `Shift-Ctrl-{` 这种名字去查表，拼的是 `event.key` 而不是物理键位。按住 Shift 时 `[` 的 `event.key` 变成 `{`，于是名字成了 `Shift-Ctrl-{`，和表里写的 `"Ctrl-Shift-["` 永远对不上。`Ctrl+Alt+[` 好使，是因为 Alt 不改变字符。所以方括号这类键不能靠字符名认，要认 `event.code`（`BracketLeft` / `BracketRight`，跟 Shift、跟键盘布局无关），并且自己接管：
+
+```js
+window.addEventListener("keydown", (e) => {
+  if (!wrapper.contains(e.target)) return;        // 只在编辑器里生效
+  if (!(e.ctrlKey || e.metaKey)) return;
+  var isLeft = e.code === "BracketLeft" || (!e.code && (e.key === "[" || e.key === "{"));
+  if (!isLeft) return;
+  if (!(e.shiftKey && !e.altKey)) return;
+  e.preventDefault();                              // 否则 "{" 会被打进正文
+  e.stopPropagation();
+  editor.execCommand("fold");
+}, true);
+```
+
+**坑二：挂在 `wrapper` 上的监听收不到这把按键。** 想当然地把 `keydown` 挂在 `editor.getWrapperElement()` 上（捕获阶段），实测永远不触发：CM 的输入框处理过这些键之后，事件到不了外层的 wrapper。表现为「`prevented` 已经是 true，光标位置也对，但从来没折」。可靠的做法是挂 `window` 捕获阶段，再用 `wrapper.contains(e.target)` 把范围收回来——点工具栏、点设置面板都不会误触。同一个坑在折叠槽的 `mouseover`、以及折叠前记滚动位置的 `snapshotTop` 上都踩过，一并挪到了 window。
+
+判断修好没有，别只看「有没有反应」，要同时看三个数：`document.querySelectorAll(".CodeMirror-foldmarker").length` 变成 1（折了）、`editor.getValue().length` 没变（没把 `{` 打进正文）、`getScrollInfo().top` 没跳（视野没被顶走）。
 
 ### 本章 checkpoint
 
