@@ -65,17 +65,14 @@
         <div class="outline-wrap">
           <button id="outlineBtn" class="tool-btn" title="函数大纲（Alt+O）" aria-label="函数大纲"
                   aria-haspopup="dialog" aria-expanded="false">
+            <!-- 描边画的 fx：f 占左、小写 x 占右，基线对齐；和旁边图标一样是 2px 圆头描边，
+                 不用 ☰（容易被当成汉堡菜单），也不用 <text>（字体会随系统漂移、18px 下发虚） -->
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-              <path d="M4 6.5h4"/>
-              <path d="M4 12h4"/>
-              <path d="M4 17.5h4"/>
-              <path d="M11.5 6.5H20"/>
-              <path d="M11.5 12H20"/>
-              <path d="M11.5 17.5H20"/>
-              <circle cx="9.6" cy="6.5" r="1.15" fill="currentColor" stroke="none"/>
-              <circle cx="9.6" cy="12" r="1.15" fill="currentColor" stroke="none"/>
-              <circle cx="9.6" cy="17.5" r="1.15" fill="currentColor" stroke="none"/>
+              <path d="M11.2 4.6c-2.3-1-4.2.1-4.5 2.4l-1.1 9.6c-.3 2.3-1.6 3.3-2.9 2.8"/>
+              <path d="M3.2 10.2h7.4"/>
+              <path d="M13.4 11.4l6.6 7.4"/>
+              <path d="M20 11.4l-6.6 7.4"/>
             </svg>
           </button>
           <div class="outline-panel" id="outlinePanel" role="dialog" aria-label="函数大纲" hidden>
