@@ -78,6 +78,99 @@
     // 所以改完留白要 refresh 一次让它重新量。
     var wrapper = editor.getWrapperElement();
 
+    // ===== 局部折叠：光标停在哪都能折 =====
+    // CM 自带的 fold 只从光标所在行往前一行找 {，光标停在块中间（这才是最常见的情况）就找不到范围、
+    // 什么都不做，等于必须先把光标挪到 { 后面才能按。这里放宽成「折光标所在的那一块」：
+    // 先在光标处按原逻辑试一次（注释块、光标正好在 { 后面这两种照旧），
+    // 不行再从光标行往上逐行试该行的每个 { 和 /*，第一个把光标包住的范围就是最内层的那块
+    var cmpPos = function (a, b) {
+      return a.line - b.line || a.ch - b.ch;
+    };
+    var rangeHas = function (r, p) {
+      return cmpPos(r.from, p) <= 0 && cmpPos(p, r.to) <= 0;
+    };
+    var sameRange = function (a, b) {
+      return cmpPos(a.from, b.from) === 0 && cmpPos(a.to, b.to) === 0;
+    };
+    var foldedRanges = function () {
+      var out = [];
+      var marks = editor.getAllMarks();
+      for (var i = 0; i < marks.length; i++) {
+        if (marks[i].__isFold) out.push(marks[i].find());
+      }
+      return out;
+    };
+    var rangeAtCursor = function () {
+      var cur = editor.getCursor();
+      var list = [];
+      var add = function (r) {
+        if (!r || !rangeHas(r, cur)) return;
+        for (var i = 0; i < list.length; i++) if (sameRange(list[i], r)) return;
+        list.push(r);
+      };
+      add(CodeMirror.fold.auto(editor, cur));
+      // 逐行向上把包住光标的每一层都收进来；不含括号的行直接跳过，代价可以忽略
+      for (var line = cur.line; line >= 0; line--) {
+        var text = editor.getLine(line);
+        var idx;
+        var from = 0;
+        while ((idx = text.indexOf("{", from)) >= 0) {
+          add(CodeMirror.fold.auto(editor, CodeMirror.Pos(line, idx + 1)));
+          from = idx + 1;
+        }
+        var comment = text.indexOf("/*");
+        if (comment >= 0) add(CodeMirror.fold.auto(editor, CodeMirror.Pos(line, comment)));
+      }
+      // 由内到外挑第一个还没折的：连按两次就是「先折里面这层，再折外面那层」，
+      // 而不是在已折的那块上再折一次（那样 CM 会当成切换，直接把刚折的展开）
+      list.sort(function (a, b) {
+        return cmpPos(b.from, a.from);
+      });
+      var folded = foldedRanges();
+      for (var i = 0; i < list.length; i++) {
+        var hit = false;
+        for (var j = 0; j < folded.length; j++) {
+          if (sameRange(list[i], folded[j])) {
+            hit = true;
+            break;
+          }
+        }
+        if (!hit) return list[i];
+      }
+      return null;
+    };
+    // 展开同理：CM 的 unfold 只认「光标正好在折叠的起始行」，
+    // 而折叠完成后 CM 会把光标挪到块的 } 那边，用户接着按 ] 就展不开了。
+    // 这里直接按标记找：光标落在哪条折叠标记里就展开哪条；
+    // 光标已经不在任何折叠里（刚折完被挪出去了）就展开离光标最近的那条——
+    // 连按 ] 就是一层一层往外拆，正好和折叠对称
+    var unfoldAtCursor = function () {
+      var cur = editor.getCursor();
+      var marks = editor.getAllMarks();
+      var i;
+      var best = null;
+      var bestGap = Infinity;
+      var range;
+      for (i = 0; i < marks.length; i++) {
+        if (!marks[i].__isFold) continue;
+        range = marks[i].find();
+        if (cmpPos(range.from, cur) <= 0 && cmpPos(cur, range.to) <= 0) {
+          marks[i].clear();
+          return true;
+        }
+        var gap = Math.min(Math.abs(range.from.line - cur.line), Math.abs(range.to.line - cur.line));
+        if (gap < bestGap) {
+          bestGap = gap;
+          best = marks[i];
+        }
+      }
+      if (best) {
+        best.clear();
+        return true;
+      }
+      return false;
+    };
+
     // ===== 折叠快捷键 =====
     // 不能用 extraKeys 里的 "Ctrl-Shift-["：按住 Shift 时浏览器给的 event.key 是 "{"，
     // CM 拿到的名字就成了 "Shift-Ctrl-{"，跟 "Ctrl-Shift-[" 永远对不上，所以局部折叠一直按不出来
@@ -104,6 +197,17 @@
         // 吃掉这次按键，否则 "{" 会被打进正文，CM 自己也可能再折一次（两次折叠会互相抵消）
         e.preventDefault();
         e.stopPropagation();
+        if (cmd === "fold") {
+          var range = rangeAtCursor();
+          // 找不到可折的块就什么都不做。不退回 CM 的 fold：那个命令在已折叠的位置是「切换」，
+          // 手快连按两下会把刚折的又展开，看着像快捷键抽风
+          if (range) editor.foldCode(range.from);
+          return;
+        }
+        if (cmd === "unfold") {
+          if (unfoldAtCursor()) return;
+          return;
+        }
         editor.execCommand(cmd);
       },
       true

@@ -2631,6 +2631,37 @@ window.addEventListener("keydown", (e) => {
 
 判断修好没有，别只看「有没有反应」，要同时看三个数：`document.querySelectorAll(".CodeMirror-foldmarker").length` 变成 1（折了）、`editor.getValue().length` 没变（没把 `{` 打进正文）、`getScrollInfo().top` 没跳（视野没被顶走）。
 
+### 15.9 光标停在块中间也得折得动
+
+上一节的快捷键修好后，用户又提了一句：得先把光标放到 `{` 后面才折得上，光标停在块里某一行按快捷键毫无反应。
+
+原因是 CM 自带的 `fold` 只从**光标所在行往前一行**找 `{`（`CodeMirror.fold.brace` 内部只往上找一行就放弃），光标在块中间时它找不到范围，于是什么都不做。而用户的直觉是「折我在的这一块」，根本不会想到还要先挪光标。
+
+改法是把「在光标处折一下」换成「折光标所在的这一层」：
+
+```js
+// 从光标行往上把包住光标的每一层都收进来，由内到外挑第一个还没折的
+for (var line = cur.line; line >= 0; line--) {
+  var text = editor.getLine(line);
+  var idx, from = 0;
+  while ((idx = text.indexOf("{", from)) >= 0) {
+    add(CodeMirror.fold.auto(editor, CodeMirror.Pos(line, idx + 1)));
+    from = idx + 1;
+  }
+  var comment = text.indexOf("/*");
+  if (comment >= 0) add(CodeMirror.fold.auto(editor, CodeMirror.Pos(line, comment)));
+}
+list.sort((a, b) => cmpPos(b.from, a.from));   // 内层优先
+```
+
+三个细节值得记：
+
+1. **必须按「已折的跳过」来挑，不能直接调 `foldCode`。** CM 的 `fold` 命令在已经折好的位置是**切换**语义。手快连按两下 `Ctrl+Shift+[`，第二下会把刚折的又展开，看起来像快捷键抽风。所以先收集这一层的所有候选范围，由内到外挑第一个「还没折」的，连按就自然变成先折里面、再折外面。
+2. **找不到可折的块就什么都不做**，不要退回 CM 的 `fold` 命令（原因同上，那个是切换）。
+3. **展开也要放宽。** CM 的 `unfold` 只认「光标正好在折叠的起始行」，可折完之后 CM 会把光标挪到 `}` 那边，接着按 `Ctrl+Shift+]` 就展不开了。这里改成按标记找：光标落在哪条折叠标记里就展开哪条；不在任何折叠里就展开离光标最近的那条——连按就是一层一层往外拆，和折叠对称。
+
+验收就得按真实手感走：光标停在 `if` 块中间按 `[`，折的是 `if`；再按，折外面那层 `function`；再按，什么都不发生（不会把刚折的展开）；按两下 `]`，一层一层还回来。同时 `editor.getValue()` 的长度全程不变。
+
 ### 本章 checkpoint
 
 - 知道折叠 = 找范围（rangeFinder）+ 执行（foldcode）+ 入口（foldgutter），三者分开
